@@ -108,7 +108,10 @@
     "message": "점검 중…"
   },
   "checkSummary": {
-    "message": "$1개 점검 · 약함 $2 · 재사용 $3 · 1년 넘음 $4"
+    "message": "$1개 점검 · 유출 $2 · 약함 $3 · 재사용 $4 · 1년 넘음 $5"
+  },
+  "leaked": {
+    "message": "유출됨"
   },
   "weak": {
     "message": "약함"

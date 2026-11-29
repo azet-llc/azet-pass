@@ -1,20 +1,18 @@
-// Password check (Samsung Pass "safety"): weak, reused and old passwords, worst first. Values never leave here.
+// Password check: leaked, weak, reused and old passwords, worst first. Strength and leaks come from the SDK, the same engine
+// the phone apps use. For leaks only the first 5 characters of a password's SHA-1 leave here (Have I Been Pwned range API).
 const YEAR = 365 * 864e5;
-export function strength(pw) {
-  if (!pw) return 0;
-  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
-  const common = /^(password|qwerty|123456|111111|abc123|iloveyou|admin|letmein)/i.test(pw);
-  return common ? 0 : Math.min(4, Math.floor(pw.length / 4) + classes - 2);
-}
 export async function passwordHealth(v) {
   const logins = v.list.filter((i) => i.type?.login).slice(0, 2000);
-  const views = await Promise.all(logins.map((i) => v.view(i.id).catch(() => null)));
-  const byPw = new Map();
-  for (const c of views) if (c?.login?.password) byPw.set(c.login.password, (byPw.get(c.login.password) || 0) + 1);
-  const rows = views.filter((c) => c?.login?.password).map((c) => {
-    const pw = c.login.password, age = Date.now() - Date.parse(c.login.passwordRevisionDate || c.revisionDate);
-    return { id: c.id, name: c.name, weak: strength(pw) < 2, reused: byPw.get(pw) > 1, old: age > YEAR };
-  }).filter((r) => r.weak || r.reused || r.old);
-  rows.sort((a, b) => b.weak + b.reused + b.old - (a.weak + a.reused + a.old));
-  return { checked: views.length, weak: rows.filter((r) => r.weak).length, reused: rows.filter((r) => r.reused).length, old: rows.filter((r) => r.old).length, rows };
+  const views = (await Promise.all(logins.map((i) => v.view(i.id).catch(() => null)))).filter((c) => c?.login?.password);
+  const risk = v.client.vault().cipher_risk();
+  const details = views.map((c) => ({ id: c.id, password: c.login.password, username: v.account.email }));
+  const found = await risk.compute_risk(details, { passwordMap: risk.password_reuse_map(details), checkExposed: true });
+  const byId = new Map(found.map((r) => [r.id, r]));
+  const rows = views.map((c) => {
+    const r = byId.get(c.id), age = Date.now() - Date.parse(c.login.passwordRevisionDate || c.revisionDate);
+    return { id: c.id, name: c.name, leaked: r?.exposed_result?.type === "Found" && r.exposed_result.value > 0, weak: r?.password_strength < 2, reused: r?.reuse_count > 1, old: age > YEAR };
+  }).filter((r) => r.leaked || r.weak || r.reused || r.old);
+  const score = (r) => r.leaked + r.weak + r.reused + r.old, count = (k) => rows.filter((r) => r[k]).length;
+  rows.sort((a, b) => score(b) - score(a));
+  return { checked: views.length, leaked: count("leaked"), weak: count("weak"), reused: count("reused"), old: count("old"), rows };
 }

@@ -82,13 +82,13 @@ final class FamilyJourneyTests: XCTestCase {
         let out = app.buttons["로그아웃"]
         for _ in 0..<6 where !out.isHittable { app.swipeUp() }
         out.tap()
-        wait(app.buttons["가족 계정 만들기"], 20)
+        wait(app.buttons["무료로 시작하기"], 20)
     }
 
     func testFamilyDay() throws {
         let org = cfg["orgEmail"]!, orgPw = cfg["orgPassword"]!, mom = cfg["momEmail"]!, momPw = cfg["momPassword"]!
         launch(reset: true)
-        wait(app.buttons["가족 계정 만들기"])
+        wait(app.buttons["무료로 시작하기"])
         shot("welcome")
         signIn(org, orgPw)
         shot("home")
@@ -133,7 +133,7 @@ final class FamilyJourneyTests: XCTestCase {
         type(app.searchFields.firstMatch, "네이버")
         tap(app.buttons.matching(NSPredicate(format: "label CONTAINS '네이버' AND NOT label CONTAINS '새 로그인'")).firstMatch)
         type(app.textFields["아이디"], "soonja.kim")
-        type(app.secureTextFields["비밀번호"], "Naver-2026!")
+        type(app.textFields["비밀번호"], "Naver-2026!")
         shot("preset-naver-edit")
         tap(app.buttons["저장"])
         wait(app.buttons["메모장 사진을 이 금고로"], 30)
@@ -216,7 +216,7 @@ final class FamilyJourneyTests: XCTestCase {
     /// Input adds {crossLink, crossPassword}; every text on the joined screen goes to cross-words.txt.
     func testCrossJoin() throws {
         launch(reset: true)
-        wait(app.buttons["가족 계정 만들기"])
+        wait(app.buttons["무료로 시작하기"])
         let scheme = cfg["crossLink"]!.replacingOccurrences(of: "https://pass.azet.io/invite", with: "azetpass://invite")
         XCUIDevice.shared.system.open(URL(string: scheme)!)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -241,7 +241,7 @@ final class FamilyJourneyTests: XCTestCase {
     /// Every text there goes to cross-items.txt (vault names and items made on Android).
     func testCrossSee() throws {
         launch(reset: true)
-        wait(app.buttons["가족 계정 만들기"])
+        wait(app.buttons["무료로 시작하기"])
         signIn(cfg["crossEmail"]!, cfg["crossPassword"]!)
         tap(app.tabBars.buttons["항목"])
         sleep(3); shot("cross-items")
@@ -254,7 +254,7 @@ final class FamilyJourneyTests: XCTestCase {
     /// cross-link.txt for a person who signs up on Android.
     func testCrossInvite() throws {
         launch(reset: true)
-        wait(app.buttons["가족 계정 만들기"])
+        wait(app.buttons["무료로 시작하기"])
         signIn(cfg["orgEmail"]!, cfg["orgPassword"]!)
         for _ in 0..<4 {
             tap(app.tabBars.buttons["가족"])
@@ -275,7 +275,7 @@ final class FamilyJourneyTests: XCTestCase {
     /// Part 2, after the person signed up on Android: the iPhone organizer lets them in with one tap.
     func testCrossConfirm() throws {
         launch(reset: true)
-        wait(app.buttons["가족 계정 만들기"])
+        wait(app.buttons["무료로 시작하기"])
         signIn(cfg["orgEmail"]!, cfg["orgPassword"]!)
         tap(app.tabBars.buttons["가족"])
         let letIn = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'letin.'")).firstMatch

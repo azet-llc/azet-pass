@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,7 +18,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
@@ -52,12 +56,12 @@ private fun inviteError(): (Throwable) -> String {
 
 @Composable
 private fun Chip(text: String, color: Color) {
-    Text(text, Modifier.clip(CircleShape).background(color.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c().text)
+    Text(text, Modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c().text)
 }
 
 @Composable
 private fun Lead(title: String, body: String) {
-    Text(title, Modifier.padding(horizontal = 26.dp).padding(top = 4.dp, bottom = 8.dp), fontSize = 22.sp, fontWeight = FontWeight.Medium, color = c().text)
+    Text(title, Modifier.padding(horizontal = 26.dp).padding(top = 4.dp, bottom = 8.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c().text)
     Text(body, Modifier.padding(horizontal = 26.dp).padding(bottom = 18.dp), fontSize = 15.sp, lineHeight = 21.sp, color = c().sub)
 }
 
@@ -83,7 +87,7 @@ private fun CreateFamily() {
     OneCard { Box(Modifier.padding(horizontal = 8.dp)) { OneField(name, { name = it; error = null }, stringResource(R.string.fam_name)) } }
     error?.let { Text(it, Modifier.padding(horizontal = 26.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.error, fontSize = 14.sp) }
     Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.Center) {
-        StepCta(stringResource(R.string.fam_make), enabled = name.isNotBlank(), busy = busy, height = 56.dp) {
+        StepCta(stringResource(R.string.fam_make), enabled = name.isNotBlank(), busy = busy) {
             busy = true
             scope.launch { runCatching { Session.createFamily(name, shared) }.onFailure { error = it.message }; busy = false }
         }
@@ -147,9 +151,9 @@ private fun FamilyHome(f: Family, go: (Route) -> Unit) {
             if (i > 0) OneDivider()
             OneRow(m.name, summary = m.email, onClick = null,
                 trailing = {
-                    if (f.isOrganizer && m.status == 1) Button({ letIn(m) }, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    if (f.isOrganizer && m.status == 1) Button({ letIn(m) }, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                         modifier = Modifier.height(34.dp), colors = ButtonDefaults.buttonColors(containerColor = c().primary)) { Text(stringResource(R.string.let_in), fontSize = 14.sp) }
-                    else Chip(m.statusText(), when (m.status) { 2 -> Color(0xFF2E9E5B); 1 -> Color(0xFFE8912F); else -> Color.Gray })
+                    else Chip(m.statusText(), when (m.status) { 2 -> c().success; 1 -> c().warn; else -> Color.Gray })
                 })
         }
         if (f.isOrganizer && count < 5) {
@@ -236,8 +240,8 @@ fun InviteScreen(f: Family, onBack: () -> Unit) {
             }
         }
         Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-            if (link == null) StepCta(stringResource(R.string.invite_make), enabled = name.isNotBlank() && "@" in email, busy = busy, height = 56.dp) { make() }
-            else StepCta(stringResource(R.string.done), height = 56.dp) { onBack() }
+            if (link == null) StepCta(stringResource(R.string.invite_make), enabled = name.isNotBlank() && "@" in email, busy = busy) { make() }
+            else StepCta(stringResource(R.string.done)) { onBack() }
         }
     }
 }
@@ -266,7 +270,6 @@ fun VaultScreen(vaultId: String, onBack: () -> Unit, go: (Route) -> Unit) {
 /** A login for a shared vault: pick a site people use (or type any name), then only the user name and password are left. */
 @Composable
 fun AddLoginScreen(vault: CollectionView, onBack: () -> Unit) {
-    var q by remember { mutableStateOf("") }
     var site by remember { mutableStateOf<Preset?>(null) }
     var name by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
@@ -276,35 +279,7 @@ fun AddLoginScreen(vault: CollectionView, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val picked = site
     if (picked == null) {
-        val korean = LocalContext.current.resources.configuration.locales[0].language == "ko"
-        val all = remember(korean) { if (korean) Presets.korea + Presets.world + Presets.japan else Presets.world + Presets.korea + Presets.japan }
-        val t = q.trim()
-        val hits = if (t.isEmpty()) all else all.filter { it.name.contains(t, ignoreCase = true) || it.url.contains(t, ignoreCase = true) }
-        OnePage(vault.name, onBack) {
-            Box(Modifier.padding(horizontal = OneDim.side).fillMaxWidth().clip(RoundedCornerShape(OneDim.radius)).background(c().card).padding(horizontal = 8.dp)) {
-                OneField(q, { q = it }, stringResource(R.string.preset_search), trailing = { Icon(Icons.Filled.Search, null, tint = c().sub) })
-            }
-            LazyColumn(Modifier.fillMaxSize()) {
-                if (t.isNotEmpty()) item {
-                    Spacer(Modifier.height(12.dp))
-                    OneCard { OneRow(stringResource(R.string.preset_new, t), icon = Icons.Filled.Add, onClick = { name = t; site = Preset(t, "", "") }) }
-                }
-                Presets.groups.forEach { g ->
-                    val rows = hits.filter { it.group == g }
-                    if (rows.isNotEmpty()) {
-                        item { OneHeader(stringResource(groupTitle(g))) }
-                        items(rows.distinctBy { it.name + it.url }) { p -> // the list carries one site twice
-                            Row(Modifier.padding(horizontal = OneDim.side).fillMaxWidth().background(c().card).clickable { name = p.name; site = p }.heightIn(min = 54.dp).padding(horizontal = OneDim.rowPad),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                OneWell(34.dp) { Text(p.name.take(1), color = c().text, fontWeight = FontWeight.Medium, fontSize = 15.sp) }
-                                Text(p.name, Modifier.padding(start = 14.dp), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c().text)
-                            }
-                        }
-                    }
-                }
-                item { Spacer(Modifier.height(24.dp)) }
-            }
-        }
+        OnePage(vault.name, onBack) { SitePicker { name = it.name; site = it } }
         return
     }
     BackHandler { site = null }
@@ -321,7 +296,7 @@ fun AddLoginScreen(vault: CollectionView, onBack: () -> Unit) {
             error?.let { Text(it, Modifier.padding(horizontal = 26.dp), color = MaterialTheme.colorScheme.error, fontSize = 14.sp) }
         }
         Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-            StepCta(stringResource(R.string.save), enabled = name.isNotBlank() && (user.isNotBlank() || pass.isNotBlank()), busy = busy, height = 56.dp) {
+            StepCta(stringResource(R.string.save), enabled = name.isNotBlank() && (user.isNotBlank() || pass.isNotBlank()), busy = busy) {
                 busy = true; error = null
                 scope.launch {
                     runCatching { Session.save(Session.newLogin(name.trim(), user, pass, picked.url.ifEmpty { null }).copy(organizationId = vault.organizationId, collectionIds = listOfNotNull(vault.id))) }
@@ -330,6 +305,61 @@ fun AddLoginScreen(vault: CollectionView, onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Search over the sites people use, in groups; a name that is not there becomes a login of its own. [top] shows above the sites while nothing is typed. */
+@Composable
+private fun SitePicker(top: @Composable () -> Unit = {}, onPick: (Preset) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val korean = LocalContext.current.resources.configuration.locales[0].language == "ko"
+    val all = remember(korean) { if (korean) Presets.korea + Presets.world + Presets.japan else Presets.world + Presets.korea + Presets.japan }
+    val t = q.trim()
+    val hits = if (t.isEmpty()) all else all.filter { it.name.contains(t, ignoreCase = true) || it.url.contains(t, ignoreCase = true) }
+    Box(Modifier.padding(horizontal = OneDim.side).fillMaxWidth().clip(RoundedCornerShape(OneDim.radius)).background(c().card).padding(horizontal = 8.dp)) {
+        OneField(q, { q = it }, stringResource(R.string.preset_search), trailing = { Icon(Icons.Filled.Search, null, tint = c().sub) })
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (t.isEmpty()) item { top() }
+        else item {
+            Spacer(Modifier.height(12.dp))
+            OneCard { OneRow(stringResource(R.string.preset_new, t), icon = Icons.Filled.Add, onClick = { onPick(Preset(t, "", "")) }) }
+        }
+        Presets.groups.forEach { g ->
+            val rows = hits.filter { it.group == g }.distinctBy { it.name + it.url } // the list carries one site twice
+            if (rows.isNotEmpty()) {
+                item { OneHeader(stringResource(groupTitle(g))) }
+                itemsIndexed(rows) { i, p ->
+                    val r = OneDim.radius
+                    val shape = RoundedCornerShape(if (i == 0) r else 0.dp, if (i == 0) r else 0.dp, if (i == rows.lastIndex) r else 0.dp, if (i == rows.lastIndex) r else 0.dp)
+                    Row(Modifier.padding(horizontal = OneDim.side).fillMaxWidth().clip(shape).background(c().card).clickable { onPick(p) }.heightIn(min = 56.dp).padding(horizontal = OneDim.rowPad),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        OneWell(36.dp) { Text(p.name.take(1), color = c().header, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                        Text(p.name, Modifier.padding(start = 14.dp), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = c().text)
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** A new item: photograph a notebook page, pick a category, or pick a site people use. */
+@Composable
+fun NewItemScreen(onBack: () -> Unit, go: (Route) -> Unit) {
+    OnePage(stringResource(R.string.new_item), onBack) {
+        SitePicker(top = {
+            Spacer(Modifier.height(12.dp))
+            OneCard { OneRow(stringResource(R.string.parent_scan), icon = Icons.Filled.CameraAlt, onClick = { go(Route.Scan(null)) }) }
+            OneHeader(stringResource(R.string.items_kinds))
+            OneCard {
+                listOf(Triple("login", R.string.kind_login, Icons.Filled.Key), Triple("card", R.string.kind_card, Icons.Filled.CreditCard),
+                    Triple("identity", R.string.home_address, Icons.Filled.LocationOn), Triple("note", R.string.kind_note, Icons.Filled.Description)).forEachIndexed { i, (kind, label, icon) ->
+                    if (i > 0) OneDivider()
+                    OneRow(stringResource(label), icon = icon, onClick = { go(Route.Edit("new:$kind")) })
+                }
+            }
+        }) { go(Route.Edit("new:login", it)) }
     }
 }
 
@@ -387,7 +417,7 @@ fun JoinScreen(invite: Invite) {
             error?.let { Text(it, Modifier.padding(horizontal = 26.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error, fontSize = 14.sp) }
         }
         if (!joined && i != null && i.email == mine && !Session.madeFromInvite) Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-            StepCta(stringResource(R.string.join_go), busy = busy, height = 56.dp) { scope.launch { join(recovery) } }
+            StepCta(stringResource(R.string.join_go), busy = busy) { scope.launch { join(recovery) } }
         }
     }
 }
@@ -430,19 +460,16 @@ fun SignUpScreen(invite: Invite?, proof: SignupProof?, onBack: () -> Unit, onHav
         }
     }
     BackHandler { back() }
-    Column(Modifier.fillMaxSize().background(c().page).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(c().screen).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp)) {
             IconButton({ back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = c().text) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val i = info
             if (invite != null && i?.familyName != null && step == 0) Text(if (i.invitedBy.isNullOrBlank()) stringResource(R.string.join_invited_plain, i.familyName) else stringResource(R.string.join_invited, i.invitedBy.orEmpty(), i.familyName),
-                Modifier.padding(horizontal = 28.dp).padding(bottom = 22.dp), fontSize = 15.sp, color = c().primary, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-            Text(stringResource(listOf(R.string.signup_name, R.string.signup_password, R.string.signup_again)[step]), Modifier.padding(horizontal = 24.dp),
-                fontSize = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp, color = c().text, textAlign = TextAlign.Center)
-            if (step == 0 && email.isNotEmpty()) Text((if (invite != null) stringResource(R.string.signup_invited_address) + "\n" else "") + email, Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp),
-                fontSize = 15.sp, lineHeight = 21.sp, color = c().sub, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(28.dp))
+                Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp).widthIn(max = 420.dp).fillMaxWidth(), fontSize = 15.sp, color = c().primary, fontWeight = FontWeight.SemiBold)
+            StepTitle(stringResource(listOf(R.string.signup_name, R.string.signup_password, R.string.signup_again)[step]),
+                if (step == 0 && email.isNotEmpty()) (if (invite != null) stringResource(R.string.signup_invited_address) + "\n" else "") + email else null)
             val focus = remember { FocusRequester() }
             val go = KeyboardActions(onDone = { next() }, onNext = { next() })
             val pw = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next)
@@ -451,10 +478,9 @@ fun SignUpScreen(invite: Invite?, proof: SignupProof?, onBack: () -> Unit, onHav
                 1 -> StepField(password, { password = it }, stringResource(R.string.account_password), focus, pw, go, secret = true)
                 else -> StepField(again, { again = it; error = null }, stringResource(R.string.signup_again_field), focus, pw.copy(imeAction = ImeAction.Done), go, secret = true)
             }
-            error?.let { Text(it, Modifier.padding(horizontal = 28.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error, fontSize = 14.sp, textAlign = TextAlign.Center) }
+            error?.let { StepNote(it, c().danger) }
             // An account made from an invite joins with recovery on: say so before the password is chosen.
-            if (step == 1) Text(stringResource(if (invite != null) R.string.signup_password_note_invite else R.string.signup_password_note),
-                Modifier.padding(horizontal = 36.dp, vertical = 10.dp), fontSize = 13.sp, lineHeight = 18.sp, color = c().sub, textAlign = TextAlign.Center)
+            if (step == 1) StepNote(stringResource(if (invite != null) R.string.signup_password_note_invite else R.string.signup_password_note))
             if (step == 0 && invite != null) TextButton({ onHaveAccount() }, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.join_have_account), color = c().sub, fontSize = 14.sp) }
         }
         Box(Modifier.padding(bottom = 16.dp)) {
@@ -465,10 +491,10 @@ fun SignUpScreen(invite: Invite?, proof: SignupProof?, onBack: () -> Unit, onHav
 }
 
 @Composable
-private fun BigButton(title: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
-    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().heightIn(min = 104.dp).clip(RoundedCornerShape(22.dp)).background(color).clickable(onClick = onClick).padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(40.dp), tint = Color.White)
-        Text(title, Modifier.padding(start = 18.dp), fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, color = Color.White)
+private fun BigButton(title: String, icon: ImageVector, filled: Boolean = false, onClick: () -> Unit) {
+    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth().heightIn(min = 104.dp).clip(RoundedCornerShape(OneDim.radius)).background(if (filled) c().primary else c().card).clickable(onClick = onClick).padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(40.dp), tint = if (filled) c().onPrimary else c().primary)
+        Text(title, Modifier.padding(start = 18.dp), fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, color = if (filled) c().onPrimary else c().text)
     }
 }
 
@@ -479,10 +505,10 @@ fun ParentHome(go: (Route) -> Unit) {
     Column(Modifier.fillMaxSize().background(c().page).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(if (name.isEmpty()) stringResource(R.string.parent_hello) else stringResource(R.string.parent_hello_name, name),
             Modifier.padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 6.dp), fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = c().text)
-        BigButton(stringResource(R.string.parent_find), Icons.Filled.Search, c().primary) { go(Route.Search) }
-        BigButton(stringResource(R.string.parent_save), Icons.Filled.Add, Color(0xFF2E9E5B)) { go(Route.Edit("new:login")) }
-        BigButton(stringResource(R.string.parent_scan), Icons.Filled.CameraAlt, Color(0xFFD9822B)) { go(Route.Scan(null)) }
-        if (Session.families.any { it.status == 2 }) BigButton(stringResource(R.string.parent_help), Icons.Filled.Group, Color(0xFF7A5AC8)) { go(Route.FamilyHelp) }
+        BigButton(stringResource(R.string.parent_find), Icons.Filled.Search, filled = true) { go(Route.Search) }
+        BigButton(stringResource(R.string.parent_save), Icons.Filled.Add) { go(Route.New) }
+        BigButton(stringResource(R.string.parent_scan), Icons.Filled.CameraAlt) { go(Route.Scan(null)) }
+        if (Session.families.any { it.status == 2 }) BigButton(stringResource(R.string.parent_help), Icons.Filled.Group) { go(Route.FamilyHelp) }
         TextButton({ Session.parentMode = false; Session.store.parentMode = false }, Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 24.dp)) {
             Text(stringResource(R.string.parent_full), color = c().primary, fontSize = 18.sp)
         }
@@ -521,15 +547,12 @@ fun SignupMailScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val bad = stringResource(R.string.bad_email)
     androidx.activity.compose.BackHandler { onBack() }
-    Column(Modifier.fillMaxSize().background(c().page).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(c().screen).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp)) { IconButton(onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = c().text, modifier = Modifier.size(22.dp)) } }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(24.dp))
-            Text(stringResource(if (sent) R.string.signup_mail_sent_title else R.string.signup_mail_title), fontSize = 22.sp, fontWeight = FontWeight.Medium, color = c().text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text(if (sent) stringResource(R.string.signup_mail_sent_lead, email.trim()) else stringResource(R.string.signup_mail_lead),
-                Modifier.padding(top = 8.dp, bottom = 26.dp), fontSize = 15.sp, lineHeight = 21.sp, color = c().sub, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            if (!sent) OneCard { Box(Modifier.padding(horizontal = 8.dp)) { OneField(email, { email = it; error = null }, stringResource(R.string.email)) } }
-            error?.let { Text(it, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error, fontSize = 14.sp) }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            StepTitle(stringResource(if (sent) R.string.signup_mail_sent_title else R.string.signup_mail_title), if (sent) stringResource(R.string.signup_mail_sent_lead, email.trim()) else stringResource(R.string.signup_mail_lead))
+            if (!sent) StepField(email, { email = it; error = null }, stringResource(R.string.email), remember { FocusRequester() }, KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done), KeyboardActions.Default)
+            error?.let { StepNote(it, c().danger) }
         }
         if (!sent) StepCta(stringResource(R.string.next), busy = busy, enabled = email.isNotBlank()) {
             if (!email.trim().contains("@")) { error = bad; return@StepCta }

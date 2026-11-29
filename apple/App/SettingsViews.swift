@@ -29,7 +29,7 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle(isOn: $prefs.parentMode) { Label("Parent mode", systemImage: "textformat.size.larger") }
-                } footer: { Text("Big letters and only three buttons: find a password, save a new one, ask family for help.") }
+                } footer: { Text("Big letters and a few big buttons: find a password, save a new one, scan a notebook, ask family for help.") }
                 Section("Security") {
                     Toggle(isOn: $faceID) { Label(Biometry.unlockLabel, systemImage: Biometry.symbol) }
                         .onChange(of: faceID) { _, on in Task { await session.setBiometrics(on) } }
@@ -458,11 +458,11 @@ struct ParentHomeView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     Text((session.account?.name ?? "").isEmpty ? "Hello" : "Hello, \(session.account?.name ?? "")").font(.largeTitle.bold()).frame(maxWidth: .infinity, alignment: .leading)
-                    BigButton(title: String(localized: "Find a password"), symbol: "magnifyingglass", color: Theme.brand) { find = true }
-                    BigButton(title: String(localized: "Save a new password"), symbol: "plus", color: .blue) { add = true }
-                    BigButton(title: String(localized: "Scan my notebook"), symbol: "camera.fill", color: Theme.warm) { scan = true }
+                    BigButton(title: String(localized: "Find a password"), symbol: "magnifyingglass", filled: true) { find = true }
+                    BigButton(title: String(localized: "Save a new password"), symbol: "plus") { add = true }
+                    BigButton(title: String(localized: "Scan my notebook"), symbol: "camera.fill") { scan = true }
                     if let f = session.families.first, f.status == 2 {
-                        BigButton(title: String(localized: "Ask my family for help"), symbol: "person.2.fill", color: .purple) { help = true }
+                        BigButton(title: String(localized: "Ask my family for help"), symbol: "person.2.fill") { help = true }
                     }
                     Button("Show the full app") { prefs.parentMode = false }.font(.body).padding(.top, 20)
                 }
@@ -481,24 +481,25 @@ struct ParentHomeView: View {
 struct BigButton: View {
     let title: String
     let symbol: String
-    let color: Color
+    var filled = false
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             HStack(spacing: 18) {
-                Image(systemName: symbol).font(.largeTitle.weight(.bold)).frame(width: 56)
+                Image(systemName: symbol).font(.largeTitle.weight(.bold)).foregroundStyle(filled ? Color.white : Theme.brand).frame(width: 56)
                 Text(title).font(.title.bold()).multilineTextAlignment(.leading)
                 Spacer()
             }
-            .foregroundStyle(.white).padding(24).frame(maxWidth: .infinity, minHeight: 110)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: 22))
+            .foregroundStyle(filled ? Color.white : Theme.text).padding(24).frame(maxWidth: .infinity, minHeight: 110)
+            .background(filled ? Theme.brand : Theme.card, in: RoundedRectangle(cornerRadius: Layout.cardRadius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScale())
     }
 }
 
 struct FamilyHelpSheet: View {
     @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
     @State private var organizers: [Member] = []
     var body: some View {
         NavigationStack {
@@ -515,6 +516,7 @@ struct FamilyHelpSheet: View {
                 }
             }.azetList()
             .navigationTitle("Family help")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } } }
             .task { if let f = session.families.first { organizers = ((try? await session.members(f)) ?? []).filter { $0.role <= 1 && $0.userId != session.account?.userId } } }
         }
     }

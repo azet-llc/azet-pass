@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""rebrand-web-vault.py <web-vault dir>: puts the current AZET Pass mark (black tile, white A, blue keyhole) into a built
+"""rebrand-web-vault.py <web-vault dir>: links web-vault-theme.css (colours, shapes, phone width) and puts the current AZET Pass mark (black tile, white A, blue keyhole) into a built
 web vault: every inline logo that still draws the old key mark, the favicon and home-screen icons, and the logo image files.
 Run it on the built folder before deploying the gateway (server/gw). Prints what it changed; exits 1 if a bundle still
 holds the old mark afterwards."""
-import glob, os, re, shutil, subprocess, sys
+import glob, hashlib, os, re, shutil, subprocess, sys
 
 W = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,6 +51,25 @@ for name, color in (("logo-dark@2x.png", "#0d0d0d"), ("logo-primary@2x.png", "#0
     p = os.path.join(W, "images", name)
     if os.path.exists(p):
         subprocess.run(["rsvg-convert", "-h", "86", "-o", p], input=wordmark(color).encode(), check=True); print("logo images/" + name)
+
+# The look: our own sheet after the built one, and phones get their own width (the build asks for a 1010 px page).
+css = open(os.path.join(HERE, "web-vault-theme.css"), encoding="utf-8").read()
+open(os.path.join(W, "azet-theme.css"), "w", encoding="utf-8").write(css)
+for page in glob.glob(os.path.join(W, "*.html")):
+    s = open(page, encoding="utf-8").read()
+    if "<app-root" not in s: continue
+    n = re.sub(r'<link href="azet-theme\.css[^>]*>', "", s).replace("width=1010", "width=device-width,initial-scale=1")
+    n = n.replace("</head>", f'<link href="azet-theme.css?{hashlib.sha256(css.encode()).hexdigest()[:8]}" rel="stylesheet"></head>')
+    if n != s: open(page, "w", encoding="utf-8").write(n); print("theme", os.path.basename(page))
+
+# The apps call it the account password; so does the web vault.
+for loc, pairs in {"ko": [("마스터 비밀번호", "계정 비밀번호")], "ja": [("マスターパスワード", "アカウントのパスワード")], "en": [("Master password", "Account password"), ("master password", "account password")]}.items():
+    for p in glob.glob(os.path.join(W, "locales", loc, "messages*.json")):
+        s = n = open(p, encoding="utf-8").read()
+        for a, b in pairs: n = n.replace(a, b)
+        if n != s: open(p, "w", encoding="utf-8").write(n); print("words", os.path.relpath(p, W))
+
+shutil.copytree(os.path.join(BRAND, "help"), os.path.join(W, "help"), dirs_exist_ok=True)
 
 left = [f for f in glob.glob(os.path.join(W, "**", "*.js"), recursive=True) if KEY in open(f, encoding="utf-8").read()]
 print("bundles changed", changed, "| still old:", left)

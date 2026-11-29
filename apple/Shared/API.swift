@@ -4,7 +4,11 @@ import Foundation
 /// Where the app and the AutoFill extension talk to. One server for every country; language and currency come from
 /// the device, never from here.
 enum Config {
+    #if DEBUG
+    static let server = URL(string: ProcessInfo.processInfo.environment["AZET_PASS_DEBUG_SERVER"] ?? "https://pass.azet.io")! // UI tests point a debug build at a local server
+    #else
     static let server = URL(string: "https://pass.azet.io")!
+    #endif
     #if os(macOS)
     static let appGroup = "95P4H2RG24.io.azet.pass"   // Mac App Store: team-prefixed group, no portal registration
     static let safariExtension = "io.azet.pass.safari-extension"

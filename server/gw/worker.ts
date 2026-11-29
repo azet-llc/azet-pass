@@ -23,15 +23,24 @@ const AASA = { applinks: { details: [{ appIDs: ["95P4H2RG24.io.azet.pass"], comp
 
 // Family invite landing page: the token stays in the #fragment (never sent to a server); the page hands it to the app.
 const INVITE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AZET Pass</title><style>body{margin:0;font:17px/1.5 -apple-system,system-ui,sans-serif;background:#f5f6f8;color:#0d0d0d}
-main{max-width:420px;margin:0 auto;padding:48px 20px;text-align:center}h1{font-size:26px;margin:16px 0 8px}p{color:#4a5b56}
-a.b{display:block;margin:14px 0;padding:15px;border-radius:14px;background:#2f6fe8;color:#fff;text-decoration:none;font-weight:600}
-a.s{background:#fff;color:#2f6fe8;border:1px solid #d5dbe5}.logo{display:block;width:76px;height:76px;margin:0 auto}</style></head>
+<title>AZET Pass</title><style>body{margin:0;font:17px/1.5 -apple-system,system-ui,sans-serif;background:#f2f4f6;color:#1e1f21}
+main{max-width:420px;margin:0 auto;padding:48px 20px;text-align:center}h1{font-size:26px;line-height:1.35;margin:20px 0 8px}p{color:#757779;margin:0 0 24px}
+a.b{display:block;margin:8px 0;padding:16px;border-radius:16px;background:#3182f6;color:#fff;text-decoration:none;font-weight:600}a[hidden]{display:none}
+a.s{background:#fff;color:#36383a}.logo{display:block;width:76px;height:76px;margin:0 auto}</style></head>
 <body><main><svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate(512 512) scale(1) translate(-512 -512)"><rect width="1024" height="1024" rx="230" fill="#0d0d0d"/><g transform="translate(512 536) scale(.82) translate(-512 -512)"><path d="M262 822 512 196 762 822" fill="none" stroke="#fff" stroke-width="104" stroke-miterlimit="10"/><circle cx="512" cy="612" r="66" fill="#2f6fe8"/><path d="M486 650h52l26 172h-104z" fill="#2f6fe8"/></g></g></svg><h1 id="t">Your family invited you</h1><p id="d">Open this page on your phone. Install AZET Pass, then tap Open in the app.</p>
 <a class="b" id="open" href="#">Open in AZET Pass</a><a class="b s" id="get" href="https://apps.apple.com/app/id6823484052">Get AZET Pass for iPhone</a>
 <a class="b s" id="and" href="https://play.google.com/store/apps/details?id=io.azet.pass.lite">Get AZET Pass for Android</a><a class="b s" id="web" href="/team">Join in the browser</a></main>
 <script>var $=function(i){return document.getElementById(i)};if((navigator.language||'').indexOf('ko')==0){$('t').textContent='가족이 AZET Pass에 초대했어요';$('d').textContent='휴대폰에서 이 페이지를 여세요. AZET Pass를 설치한 뒤 「앱에서 열기」를 누르면 돼요.';$('open').textContent='앱에서 열기';$('get').textContent='iPhone용 AZET Pass 받기';$('and').textContent='Android용 AZET Pass 받기'}
+var u=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1),droid=/Android/.test(u);if(droid)$('get').hidden=true;if(ios)$('and').hidden=true;if($('get').dataset.off){$('get').hidden=true;if(ios){$('open').className='b s';$('web').className='b';$('open').before($('web'));$('d').textContent=(navigator.language||'').indexOf('ko')==0?'iPhone 앱은 곧 나와요. 지금은 브라우저에서 바로 참여할 수 있어요.':'The iPhone app is coming soon. You can join in the browser now.'}}
 $('open').href='azetpass://invite'+location.hash;$('web').href='/team'+location.hash;if((navigator.language||'').indexOf('ko')==0)$('web').textContent='브라우저에서 참여';</script></body></html>`;
+
+// Until the App Store lists the app its link answers 404: the page then leaves the iPhone button out and puts "Join in the browser" first.
+const APP_ID = "6823484052";
+async function invitePage(): Promise<string> {
+  const listed = await fetch(`https://itunes.apple.com/lookup?id=${APP_ID}&country=kr`, { cf: { cacheTtl: 1800, cacheEverything: true } } as RequestInit)
+    .then((r) => r.json<{ resultCount: number }>()).then((j) => j.resultCount > 0).catch(() => true);
+  return listed ? INVITE : INVITE.replace('id="get"', 'id="get" data-off="1"');
+}
 
 // 데스크톱 판별 공개 릴리스 꼬리표. 새 판을 낼 때 이 값만 바꿔 배포한다(clients/ship-desktop-mac.sh·ship-desktop-win.sh --publish 뒤).
 // 비어 있으면 그 운영체제의 피드는 404 — 앱은 「업데이트 없음」으로 조용히 넘어간다.
@@ -68,7 +77,7 @@ export default {
       const feed = await fetch(from, { cf: { cacheTtl: 300 } } as RequestInit);
       return new Response(feed.ok ? feed.body : "not found", { status: feed.ok ? 200 : 404, headers: { "content-type": "text/yaml; charset=utf-8", "cache-control": "public, max-age=300" } });
     }
-    if (path === "/invite" || path === "/invite/") return new Response(INVITE, { headers: OWN_PAGE });
+    if (path === "/invite" || path === "/invite/") return new Response(await invitePage(), { headers: OWN_PAGE });
     if (path === "/team" || path === "/team/") return new Response(TEAM, { headers: OWN_PAGE });
     if (!env.INTERNAL_KEY) return new Response("unavailable", { status: 503 });
     const h = new Headers(req.headers);

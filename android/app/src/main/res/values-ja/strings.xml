@@ -22,7 +22,9 @@
     <string name="card_number">カード番号</string>
     <string name="card_year">有効期限（年）</string>
     <string name="check_all_good">弱いパスワード、使い回し、古いパスワードはありません。</string>
-    <string name="check_summary">%1$d件をチェック · 弱い %2$d · 使い回し %3$d · 1年以上前 %4$d</string>
+    <string name="check_summary">%1$d件をチェック · 流出 %2$d · 弱い %3$d · 使い回し %4$d · 1年以上前 %5$d</string>
+    <string name="leaked">流出</string>
+    <string name="check_leaks">流出したパスワードか確認</string>
     <string name="city">市区町村</string>
     <string name="code_counter">カウンター方式のコード（%1$d回目）</string>
     <string name="company">会社名</string>

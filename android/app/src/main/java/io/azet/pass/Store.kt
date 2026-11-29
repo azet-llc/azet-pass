@@ -49,6 +49,11 @@ class Store(private val ctx: Context) {
         get() = prefs.getBoolean("introSeen", false)
         set(v) { prefs.edit().putBoolean("introSeen", v).apply() }
 
+    /** Check passwords against known leaks (only the start of a hash is sent). */
+    var checkLeaks: Boolean
+        get() = prefs.getBoolean("checkLeaks", true)
+        set(v) { prefs.edit().putBoolean("checkLeaks", v).apply() }
+
     /** Off by default: with it on, AZET Pass does not open on a phone that looks rooted. */
     var closedOnRooted: Boolean
         get() = prefs.getBoolean("closedOnRooted", false)

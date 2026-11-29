@@ -452,6 +452,8 @@ object Session {
         lowercase = true, uppercase = true, numbers = true, special = special, length = length.toUByte(), avoidAmbiguous = true,
         minLowercase = null, minUppercase = null, minNumber = null, minSpecial = null))
 
+    /** 0..4, the same measure the iPhone app and the extension show. */
+    fun strength(password: String): Int = c().auth().passwordStrength(password, email.orEmpty(), emptyList()).toInt()
     fun passphrase(): String = c().generators().passphrase(PassphraseGeneratorRequest(4u, "-", true, true))
 
     /** A text Send link (encrypted; the key is only in the link). */

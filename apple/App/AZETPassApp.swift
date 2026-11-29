@@ -68,25 +68,32 @@ final class Prefs {
 }
 
 enum Theme {
-    /// AZET blue #2f6fe8, the family accent (azet-desktop src/shared/design/azet-tokens.ts); warm amber for family moments.
-    static let brand = Color(red: 47 / 255, green: 111 / 255, blue: 232 / 255)
-    static let warm = Color(red: 0.96, green: 0.64, blue: 0.15)
-    /// Flat surfaces: white screen and cards on a #f7f7f8 page (dark: #0d0d0d with #1a1a1c cards).
-    static let screen = Color(light: 0xffffff, dark: 0x0d0d0d)
+    /// Blue for things you press, red for what cannot be undone, amber for family moments.
+    static let brand = Color(light: 0x3182f6, dark: 0x3182f6)
+    static let brandText = Color(light: 0x2272eb, dark: 0x4896ff)
+    static let warm = Color(light: 0xffbc46, dark: 0xf29300)
+    static let danger = Color(light: 0xef3341, dark: 0xdc2e47)
+    static let success = Color(light: 0x1f9d6f, dark: 0x009169)
+    /// Layers by tone, no shadows: a grey page, white cards on it; a step of sign-in is all white.
+    /// Dark: the higher a surface sits, the lighter it is.
+    static let screen = Color(light: 0xffffff, dark: 0x171719)
     #if os(macOS)
     // A Mac's grouped rows are soft grey by themselves: the page stays white and cards take the same soft grey.
     static let page = screen
-    static let card = Color(light: 0xf4f4f5, dark: 0xffffff, darkAlpha: 0.06)
+    static let card = Color(light: 0xf2f4f6, dark: 0x202022)
     #else
-    static let page = Color(light: 0xf7f7f8, dark: 0x0d0d0d)
-    static let card = Color(light: 0xffffff, dark: 0x1a1a1c)
+    static let page = Color(light: 0xf2f4f6, dark: 0x101012)
+    static let card = Color(light: 0xffffff, dark: 0x202022)
     #endif
     /// Icon wells, soft buttons, chips.
-    static let raised = Color(light: 0xf4f4f5, dark: 0xffffff, darkAlpha: 0.09)
-    static let input = Color(light: 0xf3f3f4, dark: 0xffffff, darkAlpha: 0.09)
-    /// The one button at the bottom of a first-start step.
-    static let cta = Color(light: 0x000000, dark: 0x2b2c31)
-    static let hairline = Color(light: 0x000000, dark: 0xffffff, lightAlpha: 0.1, darkAlpha: 0.14)
+    static let raised = Color(light: 0xf2f4f6, dark: 0x2b2b2d)
+    static let input = Color(light: 0xf6f7f9, dark: 0x202022)
+    static let hairline = Color(light: 0xe9ebed, dark: 0x343436)
+    static let text = Color(light: 0x1b1f26, dark: 0xf6f8ff, lightAlpha: 0.886, darkAlpha: 0.886)
+    static let text2 = Color(light: 0x1c1f27, dark: 0xe7edf7, lightAlpha: 0.769, darkAlpha: 0.749)
+    static let text3 = Color(light: 0x1b242d, dark: 0xe8eef6, lightAlpha: 0.62, darkAlpha: 0.549)
+    /// How anything pressed or moved settles: no overshoot.
+    static let spring = Animation.spring(response: 0.3, dampingFraction: 1)
 
     static func color(for name: String) -> Color {
         let palette: [Color] = [.blue, .green, .orange, .pink, .purple, .teal, .indigo, .red, .brown, .mint]
@@ -102,9 +109,8 @@ struct ItemIcon: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.3).fill(Theme.raised)
-                .overlay(RoundedRectangle(cornerRadius: size * 0.3).strokeBorder(Theme.hairline.opacity(0.5), lineWidth: 1))
             if category == .login || category == .password, let ch = name.trimmingCharacters(in: .whitespaces).first {
-                Text(String(ch).uppercased()).font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(.primary)
+                Text(String(ch).uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Theme.text2)
             } else {
                 Image(systemName: category.symbol).font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(Theme.brand)
             }
@@ -119,7 +125,7 @@ struct Avatar: View {
     var size: CGFloat = 36
     var body: some View {
         Circle().fill(Theme.raised)
-            .overlay(Text(String(name.first ?? "?").uppercased()).font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(.primary))
+            .overlay(Text(String(name.first ?? "?").uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Theme.text2))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
@@ -127,7 +133,7 @@ struct Avatar: View {
 
 extension View {
     func cardStyle() -> some View {
-        padding(16).background(Theme.card, in: RoundedRectangle(cornerRadius: Layout.cardRadius))
+        padding(20).background(Theme.card, in: RoundedRectangle(cornerRadius: Layout.cardRadius))
     }
 
     /// Shows a session error as an alert.

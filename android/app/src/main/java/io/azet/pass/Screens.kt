@@ -110,7 +110,7 @@ fun SendScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(28.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                OnePill(stringResource(R.string.send_make), enabled = text.isNotBlank(), width = 240.dp) {
+                StepCta(stringResource(R.string.send_make), enabled = text.isNotBlank()) {
                     error = null
                     scope.launch { runCatching { Session.sendText(text.lineSequence().first().take(40), text, days, once) }
                         .onSuccess { link = it; copySecret(it, "link"); text = ""; focus.clearFocus() }.onFailure { error = it.message } }
@@ -128,6 +128,7 @@ fun SettingsScreen(act: FragmentActivity, onBack: () -> Unit, onDevices: () -> U
     var bio by remember { mutableStateOf(store.biometricOn) }
     var minutes by remember { mutableIntStateOf(store.lockMinutes) }
     var shots by remember { mutableStateOf(store.blockScreenshots) }
+    var leaks by remember { mutableStateOf(store.checkLeaks) }
     var rooted by remember { mutableStateOf(store.closedOnRooted) }
     var pickLock by remember { mutableStateOf(false) }
     var pickPos by remember { mutableStateOf(false) }
@@ -192,7 +193,7 @@ fun SettingsScreen(act: FragmentActivity, onBack: () -> Unit, onDevices: () -> U
             // Whose vault this is, then sync.
             OneCard {
                 Row(Modifier.fillMaxWidth().padding(horizontal = OneDim.rowPad, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c().page), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c().raised), contentAlignment = Alignment.Center) {
                         Text(Session.displayName.take(1).uppercase(), color = c().primary, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
                     }
                     Spacer(Modifier.width(14.dp))
@@ -256,6 +257,8 @@ fun SettingsScreen(act: FragmentActivity, onBack: () -> Unit, onDevices: () -> U
                 OneRow(stringResource(R.string.auto_lock), icon = Icons.Filled.Timer, value = lockLabel(minutes), onClick = { pickLock = true })
                 OneDivider()
                 OneRow(stringResource(R.string.block_screenshots), icon = Icons.Filled.ScreenshotMonitor, trailing = { OneSwitch(shots) { shots = it; store.blockScreenshots = it } })
+                OneDivider()
+                OneRow(stringResource(R.string.check_leaks), icon = Icons.Filled.Shield, trailing = { OneSwitch(leaks) { leaks = it; store.checkLeaks = it } })
                 OneDivider()
                 OneRow(stringResource(R.string.closed_on_rooted), icon = Icons.Filled.Security, summary = stringResource(R.string.closed_on_rooted_sub), trailing = { OneSwitch(rooted) { rooted = it; store.closedOnRooted = it } })
                 OneDivider()

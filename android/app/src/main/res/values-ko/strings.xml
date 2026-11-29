@@ -21,7 +21,9 @@
     <string name="card_number">카드 번호</string>
     <string name="card_year">만료 연도</string>
     <string name="check_all_good">약하거나 재사용되거나 오래된 비밀번호가 없습니다.</string>
-    <string name="check_summary">%1$d개 점검 · 약함 %2$d · 재사용 %3$d · 1년 넘음 %4$d</string>
+    <string name="check_summary">%1$d개 점검 · 유출 %2$d · 약함 %3$d · 재사용 %4$d · 1년 넘음 %5$d</string>
+    <string name="leaked">유출됨</string>
+    <string name="check_leaks">유출된 비밀번호인지 확인</string>
     <string name="city">도시</string>
     <string name="code_counter">카운터 코드 (%1$d회)</string>
     <string name="company">회사</string>

@@ -21,7 +21,9 @@
     <string name="card_number">Card number</string>
     <string name="card_year">Expiry year</string>
     <string name="check_all_good">No weak, reused or old passwords.</string>
-    <string name="check_summary">%1$d checked · %2$d weak · %3$d reused · %4$d over a year old</string>
+    <string name="check_summary">%1$d checked · %2$d leaked · %3$d weak · %4$d reused · %5$d over a year old</string>
+    <string name="leaked">Leaked</string>
+    <string name="check_leaks">Check passwords against known leaks</string>
     <string name="city">City</string>
     <string name="code_counter">Counter code (count %1$d)</string>
     <string name="company">Company</string>

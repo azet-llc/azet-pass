@@ -64,10 +64,11 @@ struct JoinHelpView: View {
             Section {
                 Text("Open the link your family sent you (KakaoTalk, a text message). It opens AZET Pass and fills in everything for you.")
                 TextField("Or paste the link here", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button("Open invite") { prefs.pendingURL = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                    .disabled(URL(string: link).flatMap(Session.parseInvite) == nil)
             }
         }.azetList()
+        .bottomAction("Open invite", disabled: URL(string: link).flatMap(Session.parseInvite) == nil) {
+            prefs.pendingURL = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
         .navigationTitle("Family invite")
     }
 }
@@ -77,13 +78,13 @@ struct StrengthBar: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(0..<4) { i in
-                Capsule().fill(i < Int(score) ? color : Color(.systemFill)).frame(height: 5)
+                Capsule().fill(i < Int(score) ? color : Theme.hairline).frame(height: 5)
             }
             Text(label).font(.caption).foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(label)
     }
-    private var color: Color { [.red, .red, .orange, .yellow, .green][Int(min(score, 4))] }
+    private var color: Color { [Theme.danger, Theme.danger, .orange, Theme.warm, Theme.success][Int(min(score, 4))] }
     private var label: String {
         [String(localized: "Too easy"), String(localized: "Weak"), String(localized: "Fair"), String(localized: "Good"), String(localized: "Strong")][Int(min(score, 4))]
     }
@@ -103,7 +104,7 @@ struct UnlockView: View {
         VStack(spacing: 10) {
             Spacer()
             Image("Mark").resizable().scaledToFit().frame(width: 64, height: 64)
-            Text(session.account?.name ?? session.account?.email ?? "").font(.system(size: 22, weight: .medium)).padding(.top, 8)
+            Text(session.account?.name ?? session.account?.email ?? "").font(.system(size: 24, weight: .bold)).padding(.top, 8)
             Text(session.account?.name == nil ? "" : session.account?.email ?? "").font(.system(size: 15)).foregroundStyle(.secondary).padding(.bottom, 14)
             SecureField("Account password", text: $password).textContentType(.password).pillField()
                 .onSubmit { Task { await unlock() } }
@@ -114,7 +115,7 @@ struct UnlockView: View {
             Spacer()
             Button("Use another account") { showSignOut = true }.buttonStyle(.plain).font(.system(size: 14)).foregroundStyle(.secondary).padding(.bottom, 20)
         }
-        .padding(.horizontal, 24).frame(maxWidth: .infinity)
+        .padding(.horizontal, Layout.side).frame(maxWidth: .infinity)
         .background(Theme.screen)
         .task { if session.biometricOn { await bio() } }
         .confirmationDialog("Sign out of this account on this device?", isPresented: $showSignOut, titleVisibility: .visible) {

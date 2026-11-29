@@ -14,8 +14,8 @@ android {
         applicationId = (findProperty("appId") as String?) ?: "io.azet.pass" // the Play listing keeps its earlier id: -PappId=io.azet.pass.lite
         minSdk = 29
         targetSdk = 37
-        versionCode = 202611008
-        versionName = "2026.11.7"
+        versionCode = 202611009
+        versionName = "2026.11.10"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {

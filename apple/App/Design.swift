@@ -1,7 +1,7 @@
 import SwiftUI
 
-// AZET Pass's form: flat surfaces, one content column, capsule buttons and fields, soft icon tiles.
-// Colours are AZET's (azet-desktop src/shared/design/azet-tokens.ts): blue #2f6fe8, white screen, #f7f7f8 page.
+// AZET Pass's form: white cards on a grey page, one question per screen with its words on the left,
+// full-width rounded buttons, filled boxes without outlines. Colours live in Theme (AZETPassApp.swift).
 
 extension Color {
     /// One colour for light and one for dark, on iPhone and Mac.
@@ -19,29 +19,32 @@ extension Color {
 
 enum Layout {
     /// Width of the single column on sign-in screens and of buttons and fields in it.
-    static let column: CGFloat = 328
+    static let column: CGFloat = 420
     /// Widest a list or home page grows on a Mac or iPad window.
     static let page: CGFloat = 640
     static let control: CGFloat = 56
     static let cardRadius: CGFloat = 20
+    static let buttonRadius: CGFloat = 16
+    static let fieldRadius: CGFloat = 14
+    static let side: CGFloat = 20
     static let tileRadius: CGFloat = 12
 }
 
-/// The capsule button. `.primary` is the one filled AZET-blue action of a screen; `.soft` is every other choice.
+/// The full-width button. `.primary` is the one filled AZET-blue action of a screen; `.soft` is every other choice.
 struct PillButtonStyle: ButtonStyle {
     enum Kind { case primary, soft }
     var kind = Kind.primary
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(kind == .primary ? Color.white : Color.primary)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(kind == .primary ? Color.white : Theme.text2)
             .frame(maxWidth: Layout.column, minHeight: Layout.control)
-            .background(kind == .primary ? Theme.brand : Theme.raised, in: Capsule())
-            .contentShape(Capsule())
+            .background(kind == .primary ? Theme.brand : Theme.raised, in: RoundedRectangle(cornerRadius: Layout.buttonRadius))
+            .contentShape(RoundedRectangle(cornerRadius: Layout.buttonRadius))
             .opacity(enabled ? 1 : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(Theme.spring, value: configuration.isPressed)
     }
 }
 
@@ -51,11 +54,11 @@ extension ButtonStyle where Self == PillButtonStyle {
 }
 
 extension View {
-    /// A text or password box as one capsule (sign-in, unlock, create account).
+    /// A text or password box (sign-in, unlock, create account).
     func pillField() -> some View {
         textFieldStyle(.plain).font(.system(size: 17, weight: .medium))
-            .padding(.horizontal, 24).frame(maxWidth: Layout.column, minHeight: Layout.control)
-            .background(Theme.input, in: Capsule())
+            .padding(.horizontal, 18).frame(maxWidth: Layout.column, minHeight: Layout.control)
+            .background(Theme.input, in: RoundedRectangle(cornerRadius: Layout.fieldRadius))
     }
 
     /// Keeps a page readable on a wide window: one centred column.
@@ -64,26 +67,15 @@ extension View {
     }
 }
 
-/// One step of signing in or setting up: a title, the fields, and the action pinned at the bottom.
-struct StepScreen<Content: View, Action: View>: View {
-    let title: LocalizedStringKey
-    var lead: LocalizedStringKey?
-    @ViewBuilder var content: Content
-    @ViewBuilder var action: Action
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 10) {
-                    Text(title).font(.system(size: 22, weight: .medium)).multilineTextAlignment(.center).padding(.top, 28)
-                    if let lead { Text(lead).font(.system(size: 15)).foregroundStyle(.secondary).multilineTextAlignment(.center) }
-                    Spacer().frame(height: 14)
-                    content
-                }
-                .frame(maxWidth: Layout.column).frame(maxWidth: .infinity).padding(.horizontal, 24)
+extension View {
+    /// The one action of a form, pinned at the bottom as a full-width button.
+    func bottomAction(_ title: LocalizedStringKey, show: Bool = true, busy: Bool = false, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            if show {
+                StepCTA(title: title, busy: busy, disabled: disabled, action: action)
+                    .padding(.horizontal, Layout.side).padding(.vertical, 12).frame(maxWidth: .infinity).background(Theme.page)
             }
-            VStack(spacing: 8) { action }.padding(.horizontal, 24).padding(.vertical, 16)
         }
-        .background(Theme.screen)
     }
 }
 
@@ -92,7 +84,7 @@ struct StepNote: View {
     let text: LocalizedStringKey
     init(_ text: LocalizedStringKey) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 6).padding(.horizontal, 8)
+        Text(text).font(.system(size: 14)).lineSpacing(2).foregroundStyle(Theme.text3).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
     }
 }
 
@@ -103,7 +95,7 @@ struct IconWell: View {
     var tint: Color = Theme.brand
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.3).fill(Theme.raised)
-            .overlay(Image(systemName: symbol).font(.system(size: size * 0.45, weight: .medium)).foregroundStyle(tint))
+            .overlay(Image(systemName: symbol).font(.system(size: size * 0.45, weight: .semibold)).foregroundStyle(tint))
             .frame(width: size, height: size).accessibilityHidden(true)
     }
 }
@@ -119,8 +111,8 @@ struct NoticeCard: View {
             HStack(spacing: 14) {
                 IconWell(symbol: symbol)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 16, weight: .medium)).multilineTextAlignment(.leading)
-                    Text(text).font(.system(size: 14)).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                    Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                    Text(text).font(.system(size: 14)).lineSpacing(1).foregroundStyle(Theme.text3).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary)

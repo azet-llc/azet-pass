@@ -42,10 +42,9 @@ struct CreateFamilyView: View {
             }
             Section {
                 TextField("Family name (e.g. the Kims)", text: $name)
-                Button { Task { await create() } } label: { HStack { Text("Make the family"); if busy { Spacer(); ProgressView() } } }
-                    .disabled(name.isEmpty || busy)
             } footer: { Text("Got an invite instead? Open the link your family sent you.") }
         }.azetList()
+        .bottomAction("Make the family", busy: busy, disabled: name.isEmpty) { Task { await create() } }
         .errorAlert($error)
     }
     private func create() async {
@@ -65,8 +64,8 @@ struct WaitingForConfirm: View {
                     Text("The person who invited you just has to tap Let in. The family's items appear here right after.")
                 }.padding(.vertical, 6)
             }
-            Section { Button("Check again") { Task { try? await session.sync() } } }
         }.azetList()
+        .bottomAction("Check again") { Task { try? await session.sync() } }
         .refreshable { try? await session.sync() }
     }
 }
@@ -77,6 +76,8 @@ struct FamilyHome: View {
     @State private var members: [Member] = []
     @State private var invite = false
     @State private var newVault = false
+    @State private var opened: Member?
+    @State private var showOpened = false
     @State private var error: String?
 
     var body: some View {
@@ -86,20 +87,18 @@ struct FamilyHome: View {
                 Section("Waiting for you") {
                     ForEach(members.filter { $0.status == 1 }) { m in
                         HStack {
-                            MemberRow(member: m)
+                            // two buttons, not a link row: a link swallowed the tap meant for Let in
+                            Button { opened = m; showOpened = true } label: { MemberRow(member: m, showStatus: false) }.buttonStyle(.plain)
                             Button("Let in") { Task { await letIn(m) } }
-                                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
+                                .font(.system(size: 15, weight: .semibold)).buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 10))
                                 .accessibilityIdentifier("letin.\(m.name)")
                         }
                     }
                 }
             }
             Section {
-                ForEach(members) { m in
+                ForEach(members.filter { !family.isOrganizer || $0.status != 1 }) { m in // the waiting ones are listed above
                     NavigationLink { MemberView(family: family, member: m, onChange: reload) } label: { MemberRow(member: m) }
-                        .swipeActions {
-                            if family.isOrganizer, m.status == 1 { Button("Let in") { Task { await letIn(m) } }.tint(Theme.brand) }
-                        }
                 }
                 if family.isOrganizer, members.filter({ $0.role != 5 }).count < 5 {
                     Button { invite = true } label: { Label("Invite someone", systemImage: "person.badge.plus") }
@@ -119,6 +118,7 @@ struct FamilyHome: View {
                 if family.role != 5 { Button { newVault = true } label: { Label("New shared vault", systemImage: "plus") } }
             }
         }.azetList()
+        .navigationDestination(isPresented: $showOpened) { if let m = opened { MemberView(family: family, member: m, onChange: reload) } }
         .task { await reload() }
         .refreshable { await reload() }
         .sheet(isPresented: $invite, onDismiss: { Task { await reload() } }) { InviteView(family: family) }
@@ -138,17 +138,20 @@ struct FamilyHome: View {
 
 struct MemberRow: View {
     let member: Member
+    var showStatus = true
     var body: some View {
         HStack(spacing: 12) {
             Avatar(name: member.name)
             VStack(alignment: .leading) {
-                Text(member.name).font(.body)
-                Text(member.email).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(member.name).font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                Text(member.email).font(.footnote).foregroundStyle(Theme.text3).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
-            Text(member.statusText).font(.caption.weight(.semibold))
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background((member.status == 2 ? Color.green : member.status == 1 ? Theme.warm : Color.gray).opacity(0.18), in: Capsule())
+            if showStatus {
+                Text(member.statusText).font(.caption.weight(.semibold)).foregroundStyle(member.status == 2 ? Theme.success : Theme.text2)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background((member.status == 2 ? Theme.success : member.status == 1 ? Theme.warm : Color.gray).opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+            }
         }
     }
 }
@@ -256,12 +259,9 @@ struct InviteView: View {
                             Toggle("Make a vault to fill in for them", isOn: $ownVault)
                         } footer: { Text("You and they can both see it. Add their bank, government and shopping logins before they join, then they only have to open the link.") }
                     }
-                    Section {
-                        Button { Task { await make() } } label: { HStack { Text("Create invite link"); if busy { Spacer(); ProgressView() } } }
-                            .disabled(name.isEmpty || !email.contains("@") || busy)
-                    }
                 }
             }.azetList()
+            .bottomAction("Create invite link", show: link == nil, busy: busy, disabled: name.isEmpty || !email.contains("@")) { Task { await make() } }
             .navigationTitle("Invite")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(link == nil ? "Cancel" : "Done") { dismiss() } } }
             .errorAlert($error)
@@ -373,12 +373,9 @@ struct RecoverMemberView: View {
                             Button { temp = session.generate(words: true) } label: { Image(systemName: "wand.and.stars") }
                         }
                     } footer: { Text("They will be signed out on every device.") }
-                    Section {
-                        Button { Task { await go() } } label: { HStack { Text("Set temporary password"); if busy { Spacer(); ProgressView() } } }
-                            .disabled(temp.count < 8 || busy)
-                    }
                 }
             }.azetList()
+            .bottomAction("Set temporary password", show: !done, busy: busy, disabled: temp.count < 8) { Task { await go() } }
             .navigationTitle("Account recovery")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(done ? "Done" : "Cancel") { dismiss() } } }
             .onAppear { temp = session.generate(words: true) }
@@ -520,11 +517,8 @@ struct JoinFamilyView: View {
                             Text("With this on, the organizer can set a new password for your account, and could then open your vault. Turn it on only for family you trust.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
-                        Section {
-                            Button { Task { await join() } } label: { HStack { Text("Join the family"); if busy { Spacer(); ProgressView() } } }
-                                .disabled(session.account?.email != invite.email || busy)
-                        }
                     }.azetList()
+                    .bottomAction("Join the family", busy: busy, disabled: session.account?.email != invite.email) { Task { await join() } }
                 } else if session.phase == .locked {
                     VStack(spacing: 12) { Text("Unlock AZET Pass first, then open the link again."); Button("OK") { dismiss() } }.padding()
                 } else {

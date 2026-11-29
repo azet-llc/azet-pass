@@ -34,11 +34,9 @@ struct ShareLinkView: View {
                         Toggle("Only one view", isOn: $oneView)
                         if item.login?.password != nil { Toggle("Include the password", isOn: $includePassword) }
                     } footer: { Text("The person sees a copy. Changing the item later does not change what they see.") }
-                    Section {
-                        Button { Task { await make() } } label: { HStack { Text("Create link"); if busy { Spacer(); ProgressView() } } }.disabled(busy)
-                    }
                 }
             }.azetList()
+            .bottomAction("Create link", show: link == nil, busy: busy) { Task { await make() } }
             .navigationTitle("Share \(item.name)")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .errorAlert($error)
@@ -192,7 +190,7 @@ struct WatchtowerView: View {
                             Text("Overall password strength").font(.headline)
                             GeometryReader { g in
                                 HStack(spacing: 2) {
-                                    ForEach(Array([Color.red, .orange, .yellow, Color(red: 0.5, green: 0.8, blue: 0.2), .green].enumerated().reversed()), id: \.offset) { i, c in
+                                    ForEach(Array([Theme.danger, Color.orange, Theme.warm, Theme.brand, Theme.success].enumerated().reversed()), id: \.offset) { i, c in
                                         c.frame(width: max(0, g.size.width * Double(w.strengthBuckets[i]) / Double(max(w.checked, 1)) - 2))
                                     }
                                 }.clipShape(Capsule())
@@ -200,12 +198,12 @@ struct WatchtowerView: View {
                         }
                     }
                 }
-                group(String(localized: "Compromised passwords"), "exclamationmark.octagon.fill", .red, w.breached)
+                group(String(localized: "Compromised passwords"), "exclamationmark.octagon.fill", Theme.danger, w.breached)
                 group(String(localized: "Weak passwords"), "lock.open.fill", .orange, w.weak)
                 group(String(localized: "Reused passwords"), "arrow.triangle.2.circlepath", .orange, w.reused)
-                group(String(localized: "Unsecured websites"), "network.slash", .yellow, w.unsecured)
-                group(String(localized: "Two-step login available"), "lock.rotation", .blue, w.twoFactor)
-                group(String(localized: "Passkeys available"), "person.badge.key.fill", .blue, w.passkeys)
+                group(String(localized: "Unsecured websites"), "network.slash", .orange, w.unsecured)
+                group(String(localized: "Two-step login available"), "lock.rotation", Theme.brandText, w.twoFactor)
+                group(String(localized: "Passkeys available"), "person.badge.key.fill", Theme.brandText, w.passkeys)
                 group(String(localized: "Expiring"), "calendar.badge.exclamationmark", .purple, w.expiring)
                 if !prefs.watchtowerBreaches {
                     Section { Text("Checking passwords against data breaches is off in Settings.").font(.footnote).foregroundStyle(.secondary) }
@@ -249,11 +247,11 @@ struct Gauge: View {
     let score: Int
     var body: some View {
         ZStack {
-            Circle().trim(from: 0.12, to: 0.88).stroke(Color(.systemFill), style: StrokeStyle(lineWidth: 18, lineCap: .round)).rotationEffect(.degrees(90))
+            Circle().trim(from: 0.12, to: 0.88).stroke(Theme.hairline, style: StrokeStyle(lineWidth: 18, lineCap: .round)).rotationEffect(.degrees(90))
             Circle().trim(from: 0.12, to: 0.12 + 0.76 * min(Double(score) / 1000, 1))
-                .stroke(AngularGradient(colors: [.red, .orange, .yellow, .green, Theme.brand], center: .center), style: StrokeStyle(lineWidth: 18, lineCap: .round))
+                .stroke(score < 500 ? Theme.danger : score < 800 ? Theme.warm : Theme.brand, style: StrokeStyle(lineWidth: 18, lineCap: .round))
                 .rotationEffect(.degrees(90))
-            Text("\(score)").font(.system(size: 54, weight: .heavy, design: .rounded)).monospacedDigit()
+            Text("\(score)").font(.system(size: 50, weight: .bold)).monospacedDigit()
         }
         .frame(width: 210, height: 210)
         .accessibilityElement().accessibilityLabel(Text("Watchtower score \(score)"))

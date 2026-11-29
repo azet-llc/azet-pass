@@ -92,7 +92,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     #if os(macOS)
                     if let u = update {
                         NoticeCard(title: String(localized: "A newer AZET Pass is ready"), text: String(localized: "Version \(u.version). Download it and replace this app."), symbol: "arrow.down.circle") {
@@ -139,17 +139,14 @@ struct HomeSection: View {
     let items: [CipherListView]
     @Binding var open: String?
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).padding(.leading, 6)
-            VStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { n, i in
-                    if n > 0 { Rectangle().fill(Theme.hairline).frame(height: 0.5).padding(.leading, 52) }
-                    Button { open = i.id } label: { ItemRow(item: i).padding(.vertical, 9) }.buttonStyle(.plain)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.system(size: 19, weight: .bold)).foregroundStyle(Theme.text).padding(.bottom, 2)
+            ForEach(items) { i in
+                Button { open = i.id } label: { ItemRow(item: i).padding(.vertical, 8) }.buttonStyle(PressScale())
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 5)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: Layout.cardRadius))
         }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 10)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Layout.cardRadius))
     }
 }
 
@@ -160,8 +157,8 @@ struct ItemRow: View {
         HStack(spacing: 12) {
             ItemIcon(name: item.name, category: ItemCategory.of(item))
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.system(size: 16, weight: .medium)).lineLimit(1)
-                Text(item.subtitle).font(.system(size: 14)).foregroundStyle(.secondary).lineLimit(1)
+                Text(item.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(item.subtitle).font(.system(size: 14)).foregroundStyle(Theme.text3).lineLimit(1)
             }
             Spacer()
             if item.organizationId != nil {
@@ -203,9 +200,12 @@ struct ItemsView: View {
                             }
                         }
                     }
-                    Section("Categories") {
-                        ForEach(ItemCategory.allCases.filter { c in session.items.contains { ItemCategory.of($0) == c } }) { c in
-                            NavigationLink(value: Filter.category(c)) { Label(c.title, systemImage: c.symbol) }
+                    let used = ItemCategory.allCases.filter { c in session.items.contains { $0.deletedDate == nil && ItemCategory.of($0) == c } }
+                    if used.isEmpty {
+                        Section { Button { showNew = true } label: { Label("Add your first item", systemImage: "plus") } }
+                    } else {
+                        Section("Categories") {
+                            ForEach(used) { c in NavigationLink(value: Filter.category(c)) { Label(c.title, systemImage: c.symbol) } }
                         }
                     }
                     Section {
@@ -291,7 +291,13 @@ struct ItemListView: View {
             case .created: $0.creationDate > $1.creationDate
             }
         }
-        PageList { ForEach(items) { i in NavigationLink(value: i.id ?? "") { ItemRow(item: i) } } }.azetList()
+        PageList {
+            Section {
+                ForEach(items) { i in NavigationLink(value: i.id ?? "") { ItemRow(item: i) } }
+            } footer: {
+                if filter == .trash, !items.isEmpty { Text("Deleted items are removed after 30 days") }
+            }
+        }.azetList()
             .overlay { if items.isEmpty { ContentUnavailableView(String(localized: "Nothing here yet"), systemImage: "tray") } }
             .navigationTitle(filter.title(session))
             .toolbar {
@@ -300,9 +306,6 @@ struct ItemListView: View {
                         Text("Title").tag(Sort.name); Text("Date modified").tag(Sort.modified); Text("Date created").tag(Sort.created)
                     }
                 } label: { Image(systemName: "arrow.up.arrow.down") }
-                if filter == .trash, !items.isEmpty {
-                    Text("Deleted items are removed after 30 days").font(.caption2).foregroundStyle(.secondary)
-                }
             }
     }
 }

@@ -1,0 +1,53 @@
+/* AZET Pass look for the built web vault (linked into index.html by rebrand-web-vault.py): the phone apps' colours, flat
+   surfaces by tone, one blue for what you press, rounded blocks instead of pills. */
+:root {
+  --color-brand-050: #f4f8ff; --color-brand-100: #ebf4ff; --color-brand-200: #d3e6ff; --color-brand-300: #a9cfff;
+  --color-brand-400: #6fb0ff; --color-brand-500: #4396fb; --color-brand-600: #3182f6; --color-brand-700: #3182f6;
+  --color-brand-700-rgb: 49, 130, 246; --color-brand-800: #2272eb; --color-brand-800-rgb: 34, 114, 235;
+  --color-brand-900: #1b59c5; --color-brand-950: #12305f; --color-brand-950-rgb: 18, 48, 95;
+  --color-gray-050: #f2f4f6; --color-gray-100: #f2f4f6; --color-gray-200: #e9ebed; --color-gray-300: #d7d9db;
+  --color-gray-400: #bbbdbf; --color-gray-500: #939597; --color-gray-600: #757779; --color-gray-700: #525355;
+  --color-gray-800: #36383a; --color-gray-900: #1e1f21; --color-gray-950: #101012;
+  --color-primary-100: 235 244 255; --color-primary-300: 169 207 255; --color-primary-600: 49 130 246; --color-primary-700: 34 114 235;
+  --color-background-alt: 242 244 246; --color-background-alt2: 49 130 246; --color-background-alt3: 34 114 235; --color-background-alt4: 27 89 197;
+  --color-text-main: 30 31 33; --color-text-muted: 117 119 121;
+  --color-illustration-outline: 49 130 246; --color-illustration-bg-primary: 235 244 255; --color-illustration-bg-secondary: 211 230 255;
+  --color-illustration-logo: 49 130 246; --color-marketing-logo: 30 31 33;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+}
+.theme_dark {
+  --color-primary-100: 33 43 65; --color-primary-300: 44 105 192; --color-primary-600: 49 130 246; --color-primary-700: 72 150 255;
+  --color-background: 32 32 34; --color-background-alt: 16 16 18; --color-background-alt2: 32 32 34; --color-background-alt3: 43 43 45; --color-background-alt4: 16 16 18;
+  --color-text-main: 246 248 255; --color-text-muted: 139 141 143;
+  --color-bg-primary: #202022; --color-bg-secondary: #101012; --color-bg-tertiary: #101012; --color-bg-quaternary: #2b2b2d; --color-bg-inactive: #101012;
+  --color-bg-brand: #3182f6; --color-bg-brand-strong: #4896ff;
+  --color-illustration-outline: 72 150 255; --color-illustration-bg-primary: 33 43 65; --color-illustration-bg-secondary: 36 51 79; --color-marketing-logo: 246 248 255;
+}
+body { font-family: var(--font-sans); }
+button[bitbutton], a[bitbutton] { border-radius: 14px !important; font-weight: 600 !important; }
+button[bitbutton][block], button[bitbutton].tw-w-full { min-height: 52px; border-radius: 16px !important; font-size: 16px; }
+/* the pictures behind the sign-in card */
+bit-landing-layout [class*="tw-opacity-[.11]"], app-root > div [class*="tw-opacity-[.11]"], bit-landing-layout [class*="illustration"] { display: none !important; }
+.theme_dark button[bitbutton][buttontype="primary"], .theme_dark button[bitbutton][buttontype="primary"] span { color: #fff !important; }
+bit-landing-footer * { font-size: 12px !important; color: rgb(var(--color-text-muted)) !important; }
+h1 { letter-spacing: -.02em; font-weight: 700 !important; }
+/* the side menu: a grey layer with dark words, the chosen row a step darker */
+:root:root {
+  --color-nav-bg-primary: #f2f4f6; --color-nav-bg-primary-strong: #e9ebed; --color-nav-bg-primary-hover: rgba(25, 33, 61, .06); --color-nav-bg-primary-hover-strong: rgba(25, 33, 61, .1);
+  --color-nav-fg-primary: #36383a; --color-nav-border-primary: #e9ebed; --color-nav-border-primary-focus: #3182f6;
+}
+.theme_dark.theme_dark {
+  --color-nav-bg-primary: #171719; --color-nav-bg-primary-strong: #2b2b2d; --color-nav-bg-primary-hover: rgba(226, 233, 255, .09); --color-nav-bg-primary-hover-strong: rgba(226, 233, 255, .14);
+  --color-nav-fg-primary: #dedfe2; --color-nav-border-primary: #2b2b2d;
+}
+.theme_dark button.tw-bg-bg-brand, .theme_dark a.tw-bg-bg-brand { color: #fff !important; }
+/* phone: the search over the list, the filter tree left out */
+@media (max-width: 767px) {
+  div:has(> div > app-vault-filter) { flex-direction: column !important; margin: 0 !important; gap: 12px; }
+  div:has(> app-vault-filter), div:has(> app-vault-filter) ~ div { flex-basis: auto !important; max-width: 100% !important; width: 100%; padding: 0 !important; }
+  app-vault-filter .filter, app-vault-filter div.tw-bg-background-alt { display: none; }
+  app-vault-filter > div { border: 0 !important; } app-vault-filter .tw-p-5 { padding: 0 !important; }
+  main:has(app-vault) { padding: 20px !important; }
+  /* the closed menu is 0 wide and hid its own button */
+  bit-side-nav nav button[aria-expanded="false"].tw-mx-auto { position: fixed; left: 16px; bottom: 20px; z-index: 40; width: 52px; height: 52px; border-radius: 16px; background: var(--color-nav-bg-primary-strong); box-shadow: 0 2px 12px rgba(0, 0, 0, .16); }
+}

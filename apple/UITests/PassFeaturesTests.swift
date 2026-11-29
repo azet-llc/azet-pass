@@ -88,7 +88,7 @@ final class PassFeaturesTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR", "-uitest-reset"]
         app.launch()
-        wait(app.buttons["가족 계정 만들기"], 10); sleep(2); shot("k0-welcome")
+        wait(app.buttons["무료로 시작하기"], 10); sleep(2); shot("k0-welcome")
         tap(app.buttons["로그인"].firstMatch)
         wait(app.textFields["이메일"], 10); shot("k4-signin-email")
         type(app.textFields["이메일"], cfg["email"]!); tap(app.buttons["다음"])

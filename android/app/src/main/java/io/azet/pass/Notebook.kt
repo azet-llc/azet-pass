@@ -221,7 +221,7 @@ fun ScanScreen(vault: CollectionView?, onBack: () -> Unit) {
         val keep = list.orEmpty().filter { it.include }
         if (keep.isNotEmpty() && !busy) Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
             var saving by remember { mutableStateOf(false) }
-            StepCta(stringResource(R.string.scan_save_n, keep.size), busy = saving, height = 56.dp) {
+            StepCta(stringResource(R.string.scan_save_n, keep.size), busy = saving) {
                 saving = true; error = null
                 scope.launch {
                     runCatching {

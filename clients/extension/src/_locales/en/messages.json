@@ -108,7 +108,10 @@
     "message": "Checking…"
   },
   "checkSummary": {
-    "message": "$1 checked · $2 weak · $3 reused · $4 older than a year"
+    "message": "$1 checked · $2 leaked · $3 weak · $4 reused · $5 over a year old"
+  },
+  "leaked": {
+    "message": "leaked"
   },
   "weak": {
     "message": "weak"

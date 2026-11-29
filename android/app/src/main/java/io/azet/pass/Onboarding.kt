@@ -9,6 +9,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,11 +19,15 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -77,20 +83,44 @@ private fun stillMotion(): Boolean {
     return remember { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }
 
-@Composable private fun ctaColor() = if (c().page.red < 0.5f) Color(0xFF2B2C31) else Color.Black
-
 /** The one button at the bottom of a step: ignores a second tap for 0.6 s and shows a spinner while it works. */
 @Composable
-fun StepCta(text: String, enabled: Boolean = true, busy: Boolean = false, width: Dp = 328.dp, height: Dp = 62.dp, onClick: () -> Unit) {
+fun StepCta(text: String, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
     var cooling by remember { mutableStateOf(false) }
     LaunchedEffect(cooling) { if (cooling) { delay(600); cooling = false } }
-    Box(Modifier.padding(horizontal = 24.dp).widthIn(max = width).fillMaxWidth().height(height).clip(CircleShape)
-        .background(ctaColor().copy(alpha = if (enabled || busy) 1f else 0.35f))
-        .clickable(enabled = enabled && !busy && !cooling) { cooling = true; onClick() }, contentAlignment = Alignment.Center) {
-        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
-        else Text(text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.18).sp)
+    BlockButton(text, c().primary.copy(alpha = if (enabled || busy) 1f else 0.4f), Color.White, enabled && !busy && !cooling, busy) { cooling = true; onClick() }
+}
+
+/** Every other choice beside the one action: the same button in grey. */
+@Composable
+fun SoftButton(text: String, onClick: () -> Unit) = BlockButton(text, c().raised, c().soft, onClick = onClick)
+
+@Composable
+private fun BlockButton(text: String, fill: Color, ink: Color, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val size by animateFloatAsState(if (pressed) 0.96f else 1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "press")
+    Box(Modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth().graphicsLayer { scaleX = size; scaleY = size }.height(56.dp).clip(RoundedCornerShape(OneDim.button))
+        .background(fill).clickable(touch, LocalIndication.current, enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = ink, strokeWidth = 2.dp)
+        else Text(text, color = ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
+
+/** The question of a step, and a line under it. */
+@Composable
+internal fun StepTitle(text: String, lead: String? = null) {
+    Column(Modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth()) {
+        Text(text, fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, color = c().text)
+        if (!lead.isNullOrEmpty()) Text(lead, Modifier.padding(top = 8.dp), fontSize = 16.sp, lineHeight = 23.sp, color = c().sub)
+    }
+    Spacer(Modifier.height(26.dp))
+}
+
+/** Small print (or, in red, what went wrong) under the box of a step. */
+@Composable
+internal fun StepNote(text: String, color: Color = c().sub) =
+    Text(text, Modifier.padding(horizontal = 20.dp, vertical = 10.dp).widthIn(max = 420.dp).fillMaxWidth(), fontSize = 14.sp, lineHeight = 20.sp, color = color)
 
 /** Three dots circling: shown while the app opens. */
 @Composable
@@ -137,27 +167,25 @@ fun WelcomeScreen(onCreate: () -> Unit, onSignIn: () -> Unit) {
     }
     val words by animateFloatAsState(if (shown) 1f else 0f, tween(if (still) 0 else 500, easing = Settle), label = "words")
     val buttons by animateFloatAsState(if (shown) 1f else 0f, tween(if (still) 0 else 500, delayMillis = if (still) 0 else 120, easing = Settle), label = "buttons")
-    Column(Modifier.fillMaxSize().background(c().page).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(c().screen).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         Hero(still)
         Column(Modifier.padding(top = 26.dp).widthIn(max = 340.dp).padding(horizontal = 24.dp).graphicsLayer { alpha = words; val s = 0.96f + 0.04f * words; scaleX = s; scaleY = s },
             horizontalAlignment = Alignment.CenterHorizontally) {
-            val style = TextStyle(fontSize = 22.sp, lineHeight = 30.8.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.22).sp, textAlign = TextAlign.Center)
+            val style = TextStyle(fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, textAlign = TextAlign.Center)
             Text(stringResource(R.string.welcome_headline), style = style, color = c().text)
             Box(Modifier.height(66.dp).clearAndSetSemantics { }, contentAlignment = Alignment.TopCenter) { // changes every few seconds: not read out each time
                 AnimatedContent(line, transitionSpec = {
                     (fadeIn(tween(400, 220, Settle)) + slideInVertically(tween(400, 220, Settle)) { it / 3 }) togetherWith
                         (fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 3 })
-                }, label = "line") { i -> Text(lines[i % lines.size], Modifier.padding(top = 6.dp), style = style, color = c().sub.copy(alpha = 0.6f), maxLines = 2) }
+                }, label = "line") { i -> Text(lines[i % lines.size], Modifier.padding(top = 10.dp), style = style.copy(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp), color = c().sub, maxLines = 2) }
             }
         }
         Spacer(Modifier.weight(1f))
         Column(Modifier.padding(bottom = 35.dp).graphicsLayer { alpha = buttons; val s = 0.98f + 0.02f * buttons; scaleX = s; scaleY = s }, horizontalAlignment = Alignment.CenterHorizontally) {
-            StepCta(stringResource(R.string.welcome_create), width = 317.dp, height = 60.dp) { onCreate() }
-            Spacer(Modifier.height(7.dp))
-            Box(Modifier.padding(horizontal = 24.dp).widthIn(max = 317.dp).fillMaxWidth().height(60.dp).clip(CircleShape).background(c().card).clickable(onClick = onSignIn), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.sign_in), color = c().text, fontSize = 18.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.18).sp)
-            }
+            StepCta(stringResource(R.string.welcome_create)) { onCreate() }
+            Spacer(Modifier.height(8.dp))
+            SoftButton(stringResource(R.string.sign_in), onSignIn)
             val terms = stringResource(R.string.terms); val privacy = stringResource(R.string.privacy_policy)
             val text = buildAnnotatedString {
                 val whole = stringResource(R.string.welcome_legal, terms, privacy)
@@ -203,11 +231,11 @@ fun SignInScreen(onBack: () -> Unit) {
         }
     }
     BackHandler { back() }
-    Column(Modifier.fillMaxSize().background(c().page).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(c().screen).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp)) {
             IconButton({ back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = c().text) }
         }
-        Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 20.dp)) {
+        Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
             // The old step fades out fast; the new one fades in a moment later. No slide.
             AnimatedContent(step, transitionSpec = {
                 if (still) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
@@ -217,18 +245,15 @@ fun SignInScreen(onBack: () -> Unit) {
                 // not on the first step: an open keyboard takes the first back press, and back there should go straight to the welcome
                 LaunchedEffect(Unit) { if (s > 0) { delay(350); runCatching { focus.requestFocus() } } }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(listOf(R.string.step_email, R.string.step_password, R.string.step_code)[s]), Modifier.padding(horizontal = 24.dp),
-                        fontSize = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp, color = c().text, textAlign = TextAlign.Center)
-                    if (s > 0) Text(if (s == 1) email else stringResource(R.string.step_code_lead), Modifier.padding(top = 10.dp), fontSize = 15.sp, color = c().sub)
-                    Spacer(Modifier.height(28.dp))
+                    StepTitle(stringResource(listOf(R.string.step_email, R.string.step_password, R.string.step_code)[s]), when (s) { 0 -> null; 1 -> email; else -> stringResource(R.string.step_code_lead) })
                     val go = KeyboardActions(onDone = { next() }, onNext = { next() })
                     when (s) {
                         0 -> StepField(email, { email = it; error = null }, stringResource(R.string.email), focus, KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), go)
                         1 -> StepField(password, { password = it; error = null }, stringResource(R.string.account_password), focus, KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), go, secret = true)
                         else -> StepField(code, { code = it; error = null }, stringResource(R.string.two_factor_code), focus, KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done), go)
                     }
-                    error?.let { Text(it, Modifier.padding(horizontal = 28.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error, fontSize = 14.sp, textAlign = TextAlign.Center) }
-                    if (s == 1) Text(stringResource(R.string.step_password_note), Modifier.padding(horizontal = 36.dp, vertical = 10.dp), fontSize = 13.sp, lineHeight = 18.sp, color = c().sub, textAlign = TextAlign.Center)
+                    error?.let { StepNote(it, c().danger) }
+                    if (s == 1) StepNote(stringResource(R.string.step_password_note))
                 }
             }
         }
@@ -240,10 +265,10 @@ fun SignInScreen(onBack: () -> Unit) {
 
 @Composable
 internal fun StepField(value: String, onChange: (String) -> Unit, label: String, focus: FocusRequester, keyboard: KeyboardOptions, actions: KeyboardActions, secret: Boolean = false) {
-    TextField(value, onChange, Modifier.padding(horizontal = 24.dp).widthIn(max = 328.dp).fillMaxWidth().heightIn(min = 56.dp).focusRequester(focus),
-        placeholder = { Text(label, fontSize = 18.sp, color = c().sub) }, singleLine = true, keyboardOptions = keyboard, keyboardActions = actions, shape = CircleShape,
-        textStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium),
+    TextField(value, onChange, Modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 56.dp).focusRequester(focus),
+        placeholder = { Text(label, fontSize = 17.sp, color = c().sub) }, singleLine = true, keyboardOptions = keyboard, keyboardActions = actions, shape = RoundedCornerShape(OneDim.field),
+        textStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium),
         visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        colors = TextFieldDefaults.colors(focusedContainerColor = c().card, unfocusedContainerColor = c().card, focusedIndicatorColor = Color.Transparent,
+        colors = TextFieldDefaults.colors(focusedContainerColor = c().input, unfocusedContainerColor = c().input, focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent, cursorColor = c().primary))
 }

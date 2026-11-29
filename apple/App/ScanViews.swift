@@ -58,15 +58,10 @@ struct ScanNotebookView: View {
                             if !e.extra.isEmpty { Text(e.extra).font(.caption).foregroundStyle(.secondary) }
                         }
                     }
-                    if !found.isEmpty {
-                        Section {
-                            Button { Task { await saveAll() } } label: {
-                                HStack { Text("Save \(found.filter(\.include).count) items\(target.map { " → \($0.name)" } ?? "")"); if saving { Spacer(); ProgressView() } }
-                            }.disabled(saving || !found.contains(where: \.include))
-                        }
-                    }
                 }
             }.azetList()
+            .bottomAction("Save \(found.filter(\.include).count) items\(target.map { " → \($0.name)" } ?? "")", show: saved == 0 && !reading && !found.isEmpty,
+                          busy: saving, disabled: !found.contains(where: \.include)) { Task { await saveAll() } }
             .navigationTitle("Scan notebook")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(saved > 0 ? "Done" : "Cancel") { dismiss() } }

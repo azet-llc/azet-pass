@@ -77,7 +77,7 @@ fun DetailScreen(id: String, onEdit: () -> Unit, onBack: () -> Unit) {
             if (wrong) Text(stringResource(R.string.wrong_password), Modifier.padding(horizontal = 28.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.error, fontSize = 14.sp)
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                StepCta(stringResource(R.string.show_item), enabled = pw.isNotEmpty(), busy = busy, height = 56.dp) {
+                StepCta(stringResource(R.string.show_item), enabled = pw.isNotEmpty(), busy = busy) {
                     busy = true
                     scope.launch { if (Session.verifyPassword(pw)) asked = true else wrong = true; busy = false }
                 }
@@ -142,7 +142,7 @@ fun DetailScreen(id: String, onEdit: () -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-fun EditScreen(target: String, onDone: (String?) -> Unit) {
+fun EditScreen(target: String, site: Preset? = null, onDone: (String?) -> Unit) {
     val isNew = target.startsWith("new:")
     var base by remember { mutableStateOf<CipherView?>(null) }
     var type by remember { mutableStateOf(when (target.removePrefix("new:")) { "card" -> CipherType.CARD; "identity" -> CipherType.IDENTITY; "note" -> CipherType.SECURE_NOTE; else -> CipherType.LOGIN }) }
@@ -162,6 +162,7 @@ fun EditScreen(target: String, onDone: (String?) -> Unit) {
     val pickPhoto = PhotoQrPicker { code -> if (code != null) f["totp"] = code else error = noQr }
     LaunchedEffect(target) {
         if (isNew) {
+            site?.let { f["name"] = it.name; f["uri"] = it.url }
             Session.pendingOtp?.let { link ->
                 Session.pendingOtp = null
                 val (issuer, account) = otpLabel(link)
@@ -192,7 +193,7 @@ fun EditScreen(target: String, onDone: (String?) -> Unit) {
                     CipherType.LOGIN -> {
                         input("username", R.string.username)
                         input("password", R.string.password, secret = true) { IconButton({ f["password"] = Session.password() }) { Icon(Icons.Filled.Autorenew, stringResource(R.string.new_password), tint = c().primary) } }
-                        if (f["password"].orEmpty().isNotEmpty()) Text(stringResource(listOf(R.string.weak, R.string.weak, R.string.fair, R.string.strong, R.string.strong)[strength(f["password"])]),
+                        if (f["password"].orEmpty().isNotEmpty()) Text(stringResource(listOf(R.string.weak, R.string.weak, R.string.fair, R.string.strong, R.string.strong)[Session.strength(f["password"].orEmpty())]),
                             Modifier.padding(start = 16.dp, top = 4.dp), fontSize = 12.sp, color = c().sub)
                         input("uri", R.string.website)
                         input("totp", R.string.otp_key) { Row {
@@ -214,7 +215,7 @@ fun EditScreen(target: String, onDone: (String?) -> Unit) {
 
 @Composable
 fun CheckScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
-    data class Row(val id: String, val name: String, val weak: Boolean, val reused: Boolean, val old: Boolean)
+    data class Row(val id: String, val name: String, val leaked: Boolean, val weak: Boolean, val reused: Boolean, val old: Boolean)
     var rows by remember { mutableStateOf<List<Row>?>(null) }
     var checked by remember { mutableIntStateOf(0) }
     LaunchedEffect(Session.items) {
@@ -223,25 +224,31 @@ fun CheckScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         val count = withPw.groupingBy { it.login!!.password!! }.eachCount()
         val year = Instant.now().minusSeconds(365L * 86400)
         checked = withPw.size
-        rows = withPw.map { v -> Row(v.id!!, v.name, strength(v.login!!.password) < 2, count[v.login!!.password!!]!! > 1, (v.login!!.passwordRevisionDate ?: v.revisionDate).isBefore(year)) }
-            .filter { it.weak || it.reused || it.old }.sortedByDescending { listOf(it.weak, it.reused, it.old).count { b -> b } }
+        fun list(leaks: Set<String>) = withPw.map { v -> val p = v.login!!.password!!
+            Row(v.id!!, v.name, p in leaks, Session.strength(p) < 2, count[p]!! > 1, (v.login!!.passwordRevisionDate ?: v.revisionDate).isBefore(year)) }
+            .filter { it.leaked || it.weak || it.reused || it.old }.sortedByDescending { listOf(it.leaked, it.weak, it.reused, it.old).count { b -> b } }
+        rows = list(emptySet())
+        if (Session.store.checkLeaks) rows = list(count.keys.filter { (Leaks.count(it) ?: 0) > 0 }.toSet())
     }
     OnePage(stringResource(R.string.tab_check), onBack) {
         val r = rows
         if (r == null) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = c().primary); return@OnePage }
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Row(Modifier.padding(horizontal = OneDim.side).fillMaxWidth().height(72.dp).clip(RoundedCornerShape(OneDim.radius))
-                .background(if (r.isEmpty()) c().primary else MaterialTheme.colorScheme.error).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (r.isEmpty()) stringResource(R.string.check_all_good_short) else stringResource(R.string.check_issues_n, r.size), color = c().onPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            OneCard {
+                Column(Modifier.padding(OneDim.cardPad)) {
+                    Text(if (r.isEmpty()) stringResource(R.string.check_all_good_short) else stringResource(R.string.check_issues_n, r.size), color = if (r.isEmpty()) c().primary else c().danger, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.check_summary, checked, r.count { it.leaked }, r.count { it.weak }, r.count { it.reused }, r.count { it.old }), Modifier.padding(top = 6.dp), fontSize = 14.sp, lineHeight = 20.sp, color = c().sub)
+                }
             }
-            OneHeader(stringResource(R.string.check_summary, checked, r.count { it.weak }, r.count { it.reused }, r.count { it.old }))
+            Spacer(Modifier.height(OneDim.gap))
             if (r.isNotEmpty()) OneCard {
                 r.forEachIndexed { i, x ->
                     if (i > 0) OneDivider()
-                    OneRow(x.name, summary = listOfNotNull(if (x.weak) stringResource(R.string.weak) else null, if (x.reused) stringResource(R.string.reused) else null, if (x.old) stringResource(R.string.old) else null).joinToString(" · "),
-                        icon = Icons.Filled.Warning, iconTint = MaterialTheme.colorScheme.error, onClick = { onOpen(x.id) })
+                    OneRow(x.name, summary = listOfNotNull(if (x.leaked) stringResource(R.string.leaked) else null, if (x.weak) stringResource(R.string.weak) else null, if (x.reused) stringResource(R.string.reused) else null, if (x.old) stringResource(R.string.old) else null).joinToString(" · "),
+                        icon = Icons.Filled.Warning, iconTint = c().danger, onClick = { onOpen(x.id) })
                 }
             }
+            Spacer(Modifier.height(120.dp)) // room for the floating bar
         }
     }
 }

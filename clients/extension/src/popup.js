@@ -8,7 +8,8 @@ const call = async (type, args = {}) => {
 for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
 for (const el of document.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
 
-const showErr = (e) => { $("err").textContent = e ? (e.code === "locked" ? t("lockedNow") : e.message) : ""; $("err").hidden = !e; };
+const showErr = (e) => { $("err").textContent = e ? (e.code === "locked" ? t("lockedNow") : e.message) : ""; $("err").hidden = !e; $("done").hidden = true; };
+const showDone = (text) => { showErr(null); $("done").textContent = text; $("done").hidden = false; };
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
 async function copy(text) {
@@ -80,6 +81,7 @@ async function showUnlocked() {
 }
 
 function switchTab(name) {
+  showErr(null);
   for (const b of document.querySelectorAll(".tab")) b.classList.toggle("on", b.dataset.tab === name);
   for (const p of document.querySelectorAll(".pane")) p.hidden = p.id !== name;
   if (name === "gen" && !$("genOut").value) { newPassword(); newMask(); }
@@ -93,11 +95,11 @@ async function newMask() { $("maskOut").value = (await call("maskedEmail", { url
 async function runCheck() {
   $("checkSum").textContent = t("checking");
   const h = await call("health");
-  $("checkSum").textContent = t("checkSummary", String(h.checked), String(h.weak), String(h.reused), String(h.old));
+  $("checkSum").textContent = t("checkSummary", String(h.checked), String(h.leaked), String(h.weak), String(h.reused), String(h.old));
   $("checkList").replaceChildren(...h.rows.slice(0, 100).map((r) => {
     const li = document.createElement("li"); li.innerHTML = "<b></b> <span class='note'></span>";
     li.querySelector("b").textContent = r.name;
-    li.querySelector("span").textContent = [r.weak && t("weak"), r.reused && t("reused"), r.old && t("old")].filter(Boolean).join(" · ");
+    li.querySelector("span").textContent = [r.leaked && t("leaked"), r.weak && t("weak"), r.reused && t("reused"), r.old && t("old")].filter(Boolean).join(" · ");
     return li;
   }));
 }
@@ -172,7 +174,7 @@ $("csvPick").onclick = (e) => {
 };
 $("csvFile").onchange = async () => {
   const f = $("csvFile").files[0]; if (!f) return;
-  try { const r = await call("importCsv", { text: await f.text() }); await showUnlocked(); showErr(new Error(t("imported", String(r.added), String(r.skipped)))); } catch (err) { showErr(err); }
+  try { const r = await call("importCsv", { text: await f.text() }); await showUnlocked(); showDone(t("imported", String(r.added), String(r.skipped))); } catch (err) { showErr(err); }
   $("csvFile").value = "";
 };
 $("maskNew").onclick = () => newMask().catch(showErr);
@@ -193,7 +195,7 @@ $("sendMake").onclick = async () => {
   try {
     const link = await call("sendText", { name: text.split("\n")[0].slice(0, 40), text, days: +$("sendDays").value, oneView: $("sendOnce").checked });
     $("sendLink").value = link; $("sendLink").hidden = false; await copy(link); $("sendText").value = "";
-    showErr(new Error(t("sendCopied")));
+    showDone(t("sendCopied"));
   } catch (e) { showErr(e); }
 };
 render().catch(showErr);

@@ -33,7 +33,7 @@ extension AnyTransition {
 
 struct PressScale: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.scaleEffect(c.isPressed ? 0.97 : 1).animation(.easeInOut(duration: 0.2), value: c.isPressed)
+        c.label.scaleEffect(c.isPressed ? 0.96 : 1).animation(Theme.spring, value: c.isPressed)
     }
 }
 
@@ -42,8 +42,6 @@ struct StepCTA: View {
     let title: LocalizedStringKey
     var busy = false
     var disabled = false
-    var height: CGFloat = 62
-    var width: CGFloat = Layout.column
     let action: () -> Void
     @State private var cooling = false
 
@@ -56,12 +54,12 @@ struct StepCTA: View {
         } label: {
             ZStack {
                 if busy { ProgressView().controlSize(.small).tint(.white).transition(.scale(scale: 0.9).combined(with: .opacity)) }
-                else { Text(title).font(.system(size: 18, weight: .medium)).tracking(-0.18).transition(.scale(scale: 0.96).combined(with: .opacity)) }
+                else { Text(title).font(.system(size: 17, weight: .semibold)).transition(.scale(scale: 0.96).combined(with: .opacity)) }
             }
             .foregroundStyle(.white)
-            .frame(maxWidth: width, minHeight: height).background(Theme.cta, in: Capsule()).contentShape(Capsule())
+            .frame(maxWidth: Layout.column, minHeight: Layout.control).background(Theme.brand, in: RoundedRectangle(cornerRadius: Layout.buttonRadius)).contentShape(Rectangle())
         }
-        .buttonStyle(PressScale()).disabled(disabled || busy).opacity(disabled ? 0.35 : 1)
+        .buttonStyle(PressScale()).disabled(disabled || busy).opacity(disabled ? 0.4 : 1)
         .animation(.easeOut(duration: 0.2), value: busy).animation(.easeOut(duration: 0.2), value: disabled)
     }
 }
@@ -110,9 +108,9 @@ struct StepFrame<Content: View>: View {
                 ZStack(alignment: .top) {
                     content.id(step).transition(.stageSwap(plain: still))
                 }
-                .frame(maxWidth: Layout.column).frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.top, 20)
+                .frame(maxWidth: Layout.column).frame(maxWidth: .infinity).padding(.horizontal, Layout.side).padding(.top, 12)
             }
-            StepCTA(title: cta, busy: busy, disabled: disabled, action: action).padding(.horizontal, 24).padding(.bottom, 16)
+            StepCTA(title: cta, busy: busy, disabled: disabled, action: action).padding(.horizontal, Layout.side).padding(.bottom, 16)
         }
         .background(Theme.screen)
         .animation(.default, value: step)
@@ -132,14 +130,14 @@ struct StepBody<Field: View>: View {
     @ViewBuilder var field: Field
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text(title).font(.system(size: 22, weight: .medium)).tracking(-0.4).multilineTextAlignment(.center)
-            if let lead { Text(lead).font(.system(size: 15)).foregroundStyle(.secondary).multilineTextAlignment(.center) }
-            Spacer().frame(height: 18)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 26, weight: .bold)).tracking(-0.4).lineSpacing(3).foregroundStyle(Theme.text).frame(maxWidth: .infinity, alignment: .leading)
+            if let lead { Text(lead).font(.system(size: 16)).foregroundStyle(Theme.text3) }
+            Spacer().frame(height: 20)
             field
             if let error {
-                Text(error).font(.system(size: 14)).foregroundStyle(.red).multilineTextAlignment(.center)
-                    .padding(.top, 4).transition(.scale(scale: 0.96).combined(with: .opacity))
+                Text(error).font(.system(size: 14)).foregroundStyle(Theme.danger)
+                    .padding(.top, 2).transition(.scale(scale: 0.96).combined(with: .opacity))
             }
             if let note { StepNote(note) }
         }
@@ -175,10 +173,10 @@ struct WelcomeView: View {
                 Hero(shown: shown)
                 VStack(spacing: 6) {
                     Text("The password notebook for you and your family")
-                        .font(.system(size: 22, weight: .medium)).tracking(-0.22).lineSpacing(4).multilineTextAlignment(.center)
+                        .font(.system(size: 26, weight: .bold)).tracking(-0.4).lineSpacing(3).foregroundStyle(Theme.text).multilineTextAlignment(.center)
                     ZStack {
                         Text(lines[line % lines.count]).id(line).transition(still ? .opacity : .lineSwap)
-                            .font(.system(size: 22, weight: .medium)).tracking(-0.22).foregroundStyle(.tertiary)
+                            .font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.text3)
                             .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
                     }
                     .frame(height: 62, alignment: .top).accessibilityHidden(true) // changes every few seconds: not read out each time
@@ -187,22 +185,21 @@ struct WelcomeView: View {
                 .scaleEffect(shown || still ? 1 : 0.96).blur(radius: shown || still ? 0 : 6).opacity(shown ? 1 : 0)
                 .animation(Ease.settle(0.5), value: shown)
                 Spacer(minLength: 20)
-                VStack(spacing: 7) {
-                    StepCTA(title: "Get started free", height: 60, width: 317) { route = .signUp }
+                VStack(spacing: 8) {
+                    StepCTA(title: "Get started free") { route = .signUp }
                     Button { route = .signIn } label: {
-                        Text("Sign in").font(.system(size: 18, weight: .medium)).tracking(-0.18).foregroundStyle(Color.primary)
-                            .frame(maxWidth: 317, minHeight: 60).background(Theme.raised, in: Capsule()).contentShape(Capsule())
+                        Text("Sign in")
                     }
-                    .buttonStyle(PressScale())
-                    Button { route = .joinHelp } label: { Text("I got an invite from my family").font(.system(size: 15, weight: .medium)).frame(minHeight: 44) }
-                        .buttonStyle(.plain).foregroundStyle(Theme.brand)
-                    Text(Self.legal).font(.system(size: 12)).foregroundStyle(.tertiary).tint(.secondary).multilineTextAlignment(.center)
+                    .buttonStyle(.softPill)
+                    Button { route = .joinHelp } label: { Text("I got an invite from my family").font(.system(size: 15, weight: .semibold)).frame(minHeight: 44) }
+                        .buttonStyle(.plain).foregroundStyle(Theme.brandText)
+                    Text(Self.legal).font(.system(size: 12)).foregroundStyle(Theme.text3).tint(Theme.text2).multilineTextAlignment(.center)
                 }
                 .padding(.bottom, 35)
                 .scaleEffect(shown || still ? 1 : 0.98).opacity(shown ? 1 : 0)
                 .animation(Ease.settle(0.5).delay(0.12), value: shown)
             }
-            .frame(maxWidth: 390).padding(.horizontal, 24).frame(maxWidth: .infinity)
+            .frame(maxWidth: Layout.column).padding(.horizontal, Layout.side).frame(maxWidth: .infinity)
             .background(Theme.screen)
             .navigationDestination(item: $route) { r in
                 switch r {
@@ -361,12 +358,12 @@ struct SignUpView: View {
             case 3:
                 StepBody(title: "Choose your account password", error: error,
                          note: "This is the one password you remember. Write it on paper and keep it at home. If you forget it, a family organizer can help you back in.") {
-                    SecureField("Account password", text: $password).textContentType(.newPassword).focused($focused).pillField().onSubmit(next)
-                    StrengthBar(score: strength).padding(.horizontal, 24)
+                    SecureField("Account password", text: $password).textContentType(.oneTimeCode).focused($focused).pillField().onSubmit(next)
+                    StrengthBar(score: strength)
                 }
             case 4:
                 StepBody(title: "Type it once more", error: error) {
-                    SecureField("Type it again", text: $again).textContentType(.newPassword).focused($focused).pillField().onSubmit(next)
+                    SecureField("Type it again", text: $again).textContentType(.oneTimeCode).focused($focused).pillField().onSubmit(next)
                 }
             default:
                 StepBody(title: "A hint, if you want one", error: error, note: "Never the password itself. You can leave this empty.") {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { matchesSite, hostOf, toSdkCipher, toRequest, serverPasswordHash } from "../src/vault-core.mjs";
-import { strength } from "../src/health.mjs";
+import { passwordHealth } from "../src/health.mjs";
 
 test("site matching", () => {
   assert.equal(hostOf("https://www.naver.com/x"), "naver.com");
@@ -9,9 +9,14 @@ test("site matching", () => {
   assert.equal(matchesSite([{ uri: "https://naver.com.evil.io" }], "https://naver.com"), false);
   assert.equal(matchesSite([{ uri: "androidapp://com.x" }], "https://x.com"), false);
 });
-test("password strength", () => {
-  assert.equal(strength("password123") < 2, true);
-  assert.equal(strength("aB3$kq9!Zr7#mW2p") >= 3, true);
+test("password check lists what the SDK flags, worst first", async () => {
+  const now = new Date().toISOString(), risk = { a: [4, 0, 1], b: [1, 9, 2], c: [3, 0, 2] };
+  const v = { account: { email: "a@b.c" }, list: ["a", "b", "c"].map((id) => ({ id, type: { login: {} } })),
+    view: async (id) => ({ id, name: id, revisionDate: now, login: { password: "p" + id } }),
+    client: { vault: () => ({ cipher_risk: () => ({ password_reuse_map: () => ({}), compute_risk: async (d) => d.map(({ id }) => ({ id, password_strength: risk[id][0], exposed_result: { type: "Found", value: risk[id][1] }, reuse_count: risk[id][2] })) }) }) } };
+  const h = await passwordHealth(v);
+  assert.deepEqual([h.checked, h.leaked, h.weak, h.reused, h.old], [3, 1, 1, 2, 0]);
+  assert.deepEqual(h.rows.map((r) => r.id), ["b", "c"]);
 });
 test("cipher round trip keeps the fields the server needs", () => {
   const c = toSdkCipher({ id: "1", type: 1, name: "2.n", revisionDate: "2026-01-01T00:00:00Z", login: { username: "2.u", uris: [{ uri: "2.x", match: null }] } });

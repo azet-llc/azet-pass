@@ -13,6 +13,7 @@ problems = []
 if len(files) < 40: problems.append(f"{len(files)} files (a built web vault has hundreds)")
 if not os.path.isfile(os.path.join(W, "index.html")): problems.append("no index.html")
 if not bundles: problems.append("no app/main.*.js")
+if os.path.isfile(os.path.join(W, "index.html")) and "azet-theme.css" not in open(os.path.join(W, "index.html"), encoding="utf-8").read(): problems.append("no azet-theme.css (run tools/rebrand-web-vault.py)")
 old = [os.path.relpath(f, W) for f in glob.glob(os.path.join(W, "**", "*.js"), recursive=True) if OLD in open(f, encoding="utf-8", errors="ignore").read()]
 if old: problems.append("old key mark in " + ", ".join(old) + " (run tools/rebrand-web-vault.py)")
 if problems:

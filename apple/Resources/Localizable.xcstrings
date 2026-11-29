@@ -979,18 +979,18 @@
         }
       }
     },
-    "Big letters and only three buttons: find a password, save a new one, ask family for help.": {
+    "Big letters and a few big buttons: find a password, save a new one, scan a notebook, ask family for help.": {
       "localizations": {
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "큰 글씨와 버튼 세 개뿐이에요: 비밀번호 찾기, 새로 저장, 가족에게 도움 요청."
+            "value": "글씨를 크게 하고 큰 버튼 몇 개만 남겨요: 비밀번호 찾기, 새로 저장하기, 수첩 찍기, 가족에게 부탁하기."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "大きな文字で、ボタンは3つだけ。パスワードを探す、新しく保存する、家族に手伝ってもらう。"
+            "value": "文字を大きくし、大きなボタンだけにします: パスワードを探す、新しく保存、手帳を撮影、家族に頼む。"
           }
         }
       }

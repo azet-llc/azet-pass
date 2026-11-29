@@ -36,7 +36,8 @@ sealed interface Route {
     data class List(val kind: Kind) : Route
     data object Search : Route
     data class Detail(val id: String) : Route
-    data class Edit(val target: String) : Route
+    data object New : Route
+    data class Edit(val target: String, val site: Preset? = null) : Route
     data object Settings : Route
     data object Generator : Route
     data object Check : Route
@@ -53,6 +54,7 @@ sealed interface Route {
 @Composable
 fun MainScreen(act: FragmentActivity, link: String?) {
     val stack = remember { mutableStateListOf<Route>(Route.Home) }
+    var tab by rememberSaveable { mutableIntStateOf(0) } // kept here: the tabs leave the screen while a page is open over them
     fun go(r: Route) { stack.add(r) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     LaunchedEffect(link) {
@@ -65,11 +67,12 @@ fun MainScreen(act: FragmentActivity, link: String?) {
     BackHandler(stack.size > 1) { back() }
     when (val r = stack.last()) {
         // A family invite opened by link comes first; parent mode replaces the tabs with four big buttons.
-        Route.Home -> Session.pendingInvite?.let { JoinScreen(it) } ?: if (Session.parentMode) ParentHome(::go) else HomeScreen(::go)
+        Route.Home -> Session.pendingInvite?.let { JoinScreen(it) } ?: if (Session.parentMode) ParentHome(::go) else HomeScreen(tab, { tab = it }, ::go)
         is Route.List -> ListScreen(r.kind, ::back, ::go)
         Route.Search -> SearchScreen(::back, ::go)
         is Route.Detail -> DetailScreen(r.id, onEdit = { go(Route.Edit(r.id)) }, onBack = ::back)
-        is Route.Edit -> EditScreen(r.target) { saved -> back(); if (saved != null && r.target.startsWith("new:")) go(Route.Detail(saved)) }
+        Route.New -> NewItemScreen(::back, ::go)
+        is Route.Edit -> EditScreen(r.target, r.site) { saved -> back(); if (saved != null && stack.last() == Route.New) back(); if (saved != null && r.target.startsWith("new:")) go(Route.Detail(saved)) }
         Route.Settings -> SettingsScreen(act, ::back, { go(Route.Devices) }) { go(Route.GoogleOtp) }
         Route.GoogleOtp -> GoogleOtpScreen(::back)
         Route.Devices -> DevicesScreen(::back)
@@ -86,16 +89,15 @@ fun MainScreen(act: FragmentActivity, link: String?) {
 
 /** The three tabs under one floating bar: Home (what changed lately), Items (by kind, and the tools), Check. */
 @Composable
-fun HomeScreen(go: (Route) -> Unit) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+fun HomeScreen(tab: Int, pick: (Int) -> Unit, go: (Route) -> Unit) {
     Box(Modifier.fillMaxSize().background(c().page)) {
         when (tab) {
             0 -> TabPage(stringResource(R.string.tab_home), go) { HomeTab(go) }
             1 -> TabPage(stringResource(R.string.tab_items), go) { ItemsTab(go) }
             2 -> TabPage(stringResource(R.string.tab_family), go) { FamilyTab(go) }
-            else -> CheckScreen({ tab = 0 }) { go(Route.Detail(it)) }
+            else -> CheckScreen({ pick(0) }) { go(Route.Detail(it)) }
         }
-        TabBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
+        TabBar(tab, Modifier.align(Alignment.BottomCenter), pick)
     }
 }
 
@@ -109,7 +111,7 @@ private fun TabPage(title: String, go: (Route) -> Unit, content: @Composable Col
             }
             Spacer(Modifier.weight(1f))
             IconButton({ go(Route.Search) }) { Icon(Icons.Filled.Search, stringResource(R.string.search), tint = c().text, modifier = Modifier.size(26.dp)) }
-            Box(Modifier.padding(start = 4.dp).size(40.dp).clip(CircleShape).background(c().primary).clickable(onClickLabel = stringResource(R.string.new_item)) { go(Route.Edit("new:login")) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.padding(start = 4.dp).size(40.dp).clip(CircleShape).background(c().primary).clickable(onClickLabel = stringResource(R.string.new_item)) { go(Route.New) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Add, stringResource(R.string.new_item), tint = c().onPrimary, modifier = Modifier.size(24.dp))
             }
         }
@@ -126,7 +128,7 @@ private fun TabBar(tab: Int, modifier: Modifier, pick: (Int) -> Unit) {
         .clip(CircleShape).background(c().card).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         tabs.forEachIndexed { i, (icon, label) ->
             val on = i == tab
-            Column(Modifier.clip(CircleShape).background(if (on) c().page else Color.Transparent).clickable { pick(i) }.width(76.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.clip(CircleShape).background(if (on) c().raised else Color.Transparent).clickable { pick(i) }.width(76.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(icon, null, tint = if (on) c().primary else c().text, modifier = Modifier.size(24.dp))
                 Text(stringResource(label), fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (on) c().primary else c().text)
             }
@@ -150,7 +152,7 @@ private fun HomeTab(go: (Route) -> Unit) {
             OneWell { Icon(Icons.Filled.Key, null, tint = c().primary, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.home_two_title), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c().text)
+                Text(stringResource(R.string.home_two_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c().text)
                 Text(stringResource(R.string.home_two_desc), fontSize = 14.sp, lineHeight = 19.sp, color = c().sub)
             }
         }
@@ -164,22 +166,22 @@ private fun HomeTab(go: (Route) -> Unit) {
             OneWell { Icon(Icons.Filled.Key, null, tint = c().primary, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.home_fill_title), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c().text)
+                Text(stringResource(R.string.home_fill_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c().text)
                 Text(stringResource(R.string.home_fill_desc), fontSize = 14.sp, lineHeight = 19.sp, color = c().sub)
             }
         }
         Spacer(Modifier.height(OneDim.gap))
     }
     val recent = Session.items.sortedByDescending { it.revisionDate }.take(6)
-    Text(stringResource(R.string.home_recent), Modifier.padding(start = 26.dp, top = 6.dp, bottom = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c().sub)
+    Text(stringResource(R.string.home_recent), Modifier.padding(start = 26.dp, top = 6.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c().header)
     if (recent.isEmpty()) Text(stringResource(R.string.nothing_here), Modifier.padding(horizontal = 26.dp, vertical = 12.dp), color = c().sub)
     else OneCard {
         recent.forEachIndexed { i, v ->
             Row(Modifier.fillMaxWidth().clickable { v.id?.let { go(Route.Detail(it)) } }.heightIn(min = 64.dp).padding(horizontal = OneDim.rowPad, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                OneWell { Text(v.name.take(1).uppercase(), color = c().text, fontWeight = FontWeight.Medium, fontSize = 17.sp) }
+                OneWell { Text(v.name.take(1).uppercase(), color = c().header, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(v.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c().text, maxLines = 1)
+                    Text(v.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c().text, maxLines = 1)
                     if (v.subtitle.isNotBlank()) Text(v.subtitle, fontSize = 14.sp, color = c().sub, maxLines = 1)
                 }
             }
@@ -193,7 +195,7 @@ private fun HomeTab(go: (Route) -> Unit) {
 private fun ItemsTab(go: (Route) -> Unit) {
     val items = Session.items
     val logins = items.filter { it.kind() == Kind.Login }
-    Text(stringResource(R.string.items_kinds), Modifier.padding(start = 26.dp, top = 2.dp, bottom = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c().sub)
+    Text(stringResource(R.string.items_kinds), Modifier.padding(start = 26.dp, top = 2.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c().header)
     OneCard {
         OneRow(stringResource(R.string.kind_login), value = "${logins.size}", icon = Icons.Filled.Key, onClick = { go(Route.List(Kind.Login)) })
         if (logins.any { it.hasCode() }) { OneDivider(); OneRow(stringResource(R.string.kind_code), value = "${logins.count { it.hasCode() }}", icon = Icons.Filled.Pin, onClick = { go(Route.List(Kind.Code)) }) }
@@ -201,7 +203,7 @@ private fun ItemsTab(go: (Route) -> Unit) {
         OneDivider(); OneRow(stringResource(R.string.home_address), value = "${items.count { it.kind() == Kind.Identity }}", icon = Icons.Filled.LocationOn, onClick = { go(Route.List(Kind.Identity)) })
         OneDivider(); OneRow(stringResource(R.string.kind_note), value = "${items.count { it.kind() == Kind.Note }}", icon = Icons.Filled.Description, onClick = { go(Route.List(Kind.Note)) })
     }
-    Text(stringResource(R.string.items_tools), Modifier.padding(start = 26.dp, top = 22.dp, bottom = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c().sub)
+    Text(stringResource(R.string.items_tools), Modifier.padding(start = 26.dp, top = 22.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c().header)
     OneCard {
         OneRow(stringResource(R.string.tab_generator), icon = Icons.Filled.Password, onClick = { go(Route.Generator) })
         OneDivider(); OneRow(stringResource(R.string.tab_send), icon = Icons.AutoMirrored.Filled.Send, onClick = { go(Route.Send) })
@@ -218,10 +220,10 @@ fun ItemRows(list: List<CipherListView>, go: (Route) -> Unit) {
             Column(Modifier.padding(horizontal = OneDim.side).clip(shape).background(c().card)) {
                 Row(Modifier.fillMaxWidth().clickable { v.id?.let { go(Route.Detail(it)) } }.heightIn(min = 64.dp).padding(horizontal = OneDim.rowPad, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    OneWell { Text(v.name.take(1).uppercase(), color = c().text, fontWeight = FontWeight.Medium, fontSize = 17.sp) }
+                    OneWell { Text(v.name.take(1).uppercase(), color = c().header, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(v.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c().text, maxLines = 1)
+                        Text(v.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c().text, maxLines = 1)
                         if (v.subtitle.isNotBlank()) Text(v.subtitle, fontSize = 14.sp, color = c().sub, maxLines = 1)
                     }
                     if (v.favorite) Icon(Icons.Filled.Star, null, tint = c().primary, modifier = Modifier.size(18.dp))
@@ -241,7 +243,7 @@ fun ListScreen(kind: Kind, onBack: () -> Unit, go: (Route) -> Unit) {
     val title = stringResource(when (kind) { Kind.Login -> R.string.home_apps_sites; Kind.Identity -> R.string.home_address; else -> kind.label })
     val newKind = when (kind) { Kind.Card -> "card"; Kind.Identity -> "identity"; Kind.Note -> "note"; else -> "login" }
     OnePage(title, onBack, actions = {
-        IconButton({ go(Route.Edit("new:$newKind")) }) { Icon(Icons.Filled.Add, stringResource(R.string.new_item), tint = c().text, modifier = Modifier.size(28.dp)) }
+        IconButton({ go(if (newKind == "login") Route.New else Route.Edit("new:$newKind")) }) { Icon(Icons.Filled.Add, stringResource(R.string.new_item), tint = c().text, modifier = Modifier.size(28.dp)) }
     }) { Spacer(Modifier.height(8.dp)); ItemRows(list, go) }
 }
 

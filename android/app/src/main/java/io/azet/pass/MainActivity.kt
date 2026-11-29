@@ -130,27 +130,25 @@ fun LockScreen(act: FragmentActivity) {
         scope.launch { runCatching { Session.unlock(password); password = "" }.onFailure { error = if (it.message.orEmpty().contains("invalid_") || it.message.orEmpty().contains("not right")) wrong else it.message }; busy = false }
     }
     // The mark, whose vault it is, one box, one button: the same form as the first-start steps.
-    Column(Modifier.fillMaxSize().background(c().page).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(c().screen).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(84.dp))
             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.mark), null, Modifier.size(72.dp))
-            Text(Session.email ?: "", Modifier.padding(top = 18.dp, bottom = 30.dp, start = 24.dp, end = 24.dp), fontSize = 22.sp, fontWeight = FontWeight.Medium, color = c().text, maxLines = 1)
-            TextField(password, { password = it; error = null }, Modifier.padding(horizontal = 24.dp).widthIn(max = 328.dp).fillMaxWidth().heightIn(min = 56.dp),
-                placeholder = { Text(stringResource(R.string.account_password), fontSize = 18.sp, color = c().sub) }, singleLine = true, shape = androidx.compose.foundation.shape.CircleShape,
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium),
+            Text(Session.email ?: "", Modifier.padding(top = 18.dp, bottom = 30.dp, start = 24.dp, end = 24.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c().text, maxLines = 1)
+            TextField(password, { password = it; error = null }, Modifier.padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 56.dp),
+                placeholder = { Text(stringResource(R.string.account_password), fontSize = 17.sp, color = c().sub) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(OneDim.field),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { open() }),
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                colors = TextFieldDefaults.colors(focusedContainerColor = c().card, unfocusedContainerColor = c().card, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                colors = TextFieldDefaults.colors(focusedContainerColor = c().input, unfocusedContainerColor = c().input, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                     unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, cursorColor = c().primary))
-            error?.let { Text(it, Modifier.padding(horizontal = 28.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            error?.let { StepNote(it, c().danger) }
             Spacer(Modifier.height(10.dp))
-            StepCta(stringResource(R.string.unlock), enabled = password.isNotBlank(), busy = busy, height = 56.dp) { open() }
+            StepCta(stringResource(R.string.unlock), enabled = password.isNotBlank(), busy = busy) { open() }
             if (Session.store.biometricOn) {
                 Spacer(Modifier.height(8.dp))
-                Box(Modifier.padding(horizontal = 24.dp).widthIn(max = 328.dp).fillMaxWidth().height(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c().card).clickable { bio() }, contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.unlock_biometric), color = c().text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                }
+                SoftButton(stringResource(R.string.unlock_biometric)) { bio() }
             }
         }
         TextButton({ Session.signOut() }, Modifier.padding(bottom = 16.dp)) { Text(stringResource(R.string.use_another), color = c().sub, fontSize = 14.sp) }

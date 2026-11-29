@@ -240,7 +240,7 @@ struct FieldRow: View {
                 Text(label).font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Text(secret && !reveal ? String(repeating: "•", count: min(value.count, 12)) : value)
-                        .font(secret ? .body.monospaced() : .body).lineLimit(secret ? 1 : nil).textSelection(.enabled)
+                        .font(secret ? .body.monospaced() : .body.weight(.medium)).lineLimit(secret ? 1 : nil).textSelection(.enabled)
                     Spacer()
                     if secret { Button { reveal.toggle() } label: { Image(systemName: reveal ? "eye.slash" : "eye") }.buttonStyle(.borderless)
                         .accessibilityLabel(Text(reveal ? "Hide" : "Show")) }
@@ -292,7 +292,7 @@ struct TotpRow: View {
                     Text(format(r?.code ?? "------")).font(.title2.monospacedDigit().weight(.semibold))
                     Spacer()
                     ZStack {
-                        Circle().stroke(Color(.systemFill), lineWidth: 3)
+                        Circle().stroke(Theme.hairline, lineWidth: 3)
                         Circle().trim(from: 0, to: left / Double(r?.period ?? 30)).stroke(left < 6 ? .red : Theme.brand, lineWidth: 3).rotationEffect(.degrees(-90))
                         Text("\(Int(left))").font(.caption2.monospacedDigit())
                     }
@@ -468,10 +468,11 @@ struct ItemEditView: View {
         case .login:
             Section {
                 if draft.category == .login {
-                    TextField("Username", text: $draft.username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Username", text: $draft.username).textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
                 HStack {
-                    SecureField("Password", text: $draft.password).textContentType(.newPassword)
+                    // Not a SecureField: the system then covers the keyboard with its own "strong password" sheet and offers to keep the password itself.
+                    TextField("Password", text: $draft.password).font(.body.monospaced()).keyboardType(.asciiCapable).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Menu {
                         Button("Strong password") { draft.password = session.generate() }
                         Button("Easy to type (words)") { draft.password = session.generate(words: true) }

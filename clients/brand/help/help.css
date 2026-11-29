@@ -6,7 +6,7 @@ html:lang(ko) body{word-break:keep-all;overflow-wrap:anywhere}
 a{color:var(--brand)}
 .top{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 24px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--rule)}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--ink);text-decoration:none;font-size:17px}
-.brand svg{width:16px;height:20px;fill:var(--brand)}
+.brand svg{width:26px;height:26px}
 .top nav{display:flex;align-items:center;gap:16px;font-size:14px}
 .top nav a{color:var(--muted);text-decoration:none}
 .top nav a.btn{background:var(--brand);color:var(--brand-ink);padding:8px 14px;border-radius:10px;font-weight:600}

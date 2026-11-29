@@ -37,8 +37,9 @@ $('open').href='azetpass://invite'+location.hash;$('web').href='/team'+location.
 // Until the App Store lists the app its link answers 404: the page then leaves the iPhone button out and puts "Join in the browser" first.
 const APP_ID = "6823484052";
 async function invitePage(): Promise<string> {
-  const listed = await fetch(`https://itunes.apple.com/lookup?id=${APP_ID}&country=kr`, { cf: { cacheTtl: 1800, cacheEverything: true } } as RequestInit)
-    .then((r) => r.json<{ resultCount: number }>()).then((j) => j.resultCount > 0).catch(() => true);
+  // the store page itself, not the lookup API (it refuses requests from a Worker)
+  const listed = await fetch(`https://apps.apple.com/kr/app/id${APP_ID}`, { cf: { cacheTtlByStatus: { "200-299": 1800, "404": 1800, "500-599": 0 }, cacheEverything: true }, headers: { "user-agent": "Mozilla/5.0" } } as RequestInit)
+    .then((r) => r.status !== 404).catch(() => true);
   return listed ? INVITE : INVITE.replace('id="get"', 'id="get" data-off="1"');
 }
 

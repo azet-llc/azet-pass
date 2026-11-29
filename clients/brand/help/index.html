@@ -10,10 +10,10 @@
 <script src="lang.js"></script>
 </head>
 <body>
-<header class="top"><a class="brand" href="/"><svg viewBox="0 0 26 32" aria-hidden="true"><path fill-rule="evenodd" d="M13 1a8 8 0 1 1 0 16a8 8 0 0 1 0-16Zm0 5a3 3 0 1 0 0 6a3 3 0 0 0 0-6ZM11 16h4v15h-4ZM15 21h5v3.5h-5ZM15 26.5h4v3.5h-4Z"/></svg>AZET Pass</a><nav><a href="ko.html">한국어</a><a class="btn" href="/">Open web vault</a></nav></header>
+<header class="top"><a class="brand" href="/"><svg class="mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate(512 512) scale(1) translate(-512 -512)"><rect width="1024" height="1024" rx="230" fill="#0d0d0d"/><g transform="translate(512 536) scale(.82) translate(-512 -512)"><path d="M262 822 512 196 762 822" fill="none" stroke="#fff" stroke-width="104" stroke-miterlimit="10"/><circle cx="512" cy="612" r="66" fill="#2f6fe8"/><path d="M486 650h52l26 172h-104z" fill="#2f6fe8"/></g></g></svg>AZET Pass</a><nav><a href="ko.html">한국어</a><a class="btn" href="/">Open web vault</a></nav></header>
 <div class="wrap">
 <aside class="toc"><b>Help</b>
-<a href="#start">Getting started</a><a href="#account">Account and master password</a><a href="#import">Import</a><a href="#export">Export</a><a href="#items">Items and search</a><a href="#autofill">Autofill</a><a href="#passkeys">Passkeys</a><a href="#two-step">Two-step login</a><a href="#send">Send</a><a href="#attachments">Attachments</a><a href="#reports">Reports</a><a href="#encryption">Encryption and keys</a><a href="#icons">Website icons</a><a href="#server">Server</a><a href="#browser">Browser requirements</a><a href="#team-log">Team access log</a><a href="#not-included">Not included</a><a href="#contact">Contact</a>
+<a href="#start">Getting started</a><a href="#account">Account and account password</a><a href="#import">Import</a><a href="#export">Export</a><a href="#items">Items and search</a><a href="#autofill">Autofill</a><a href="#passkeys">Passkeys</a><a href="#two-step">Two-step login</a><a href="#send">Send</a><a href="#attachments">Attachments</a><a href="#reports">Reports</a><a href="#encryption">Encryption and keys</a><a href="#icons">Website icons</a><a href="#server">Server</a><a href="#browser">Browser requirements</a><a href="#team-log">Team access log</a><a href="#not-included">Not included</a><a href="#contact">Contact</a>
 </aside>
 <main>
 <h1>AZET Pass Help</h1>
@@ -21,13 +21,13 @@
 
 <section id="start"><h2>Getting started</h2>
 <ol><li>Create an account at <a href="/#/signup">pass.azet.io</a> with your email. We send a confirmation link that works for 24 hours.</li>
-<li>Choose a master password. It unlocks your vault and cannot be reset by anyone, including us.</li>
-<li>Add logins in the web vault, or install the app on your phone and browser (<a href="https://azet.io/products/pass">downloads</a>) and sign in with the same email and master password.</li>
+<li>Choose a account password. It unlocks your vault and cannot be reset by anyone, including us.</li>
+<li>Add logins in the web vault, or install the app on your phone and browser (<a href="https://azet.io/products/pass">downloads</a>) and sign in with the same email and account password.</li>
 <li>Bring your passwords from another manager or browser with <a href="#import">Import</a>.</li></ol></section>
 
-<section id="account"><h2>Account and master password</h2>
-<p>Your email is your sign-in name. Change it under <b>Settings › My account › Change email</b>: we email a code to the new address, and your master password re-encrypts your vault key for the new email.</p>
-<p>If you set a master password hint when you signed up, <b>Get master password hint</b> on the sign-in page emails it to you. If you forget the master password itself, the vault cannot be opened; you can delete the account and start again.</p>
+<section id="account"><h2>Account and account password</h2>
+<p>Your email is your sign-in name. Change it under <b>Settings › My account › Change email</b>: we email a code to the new address, and your account password re-encrypts your vault key for the new email.</p>
+<p>If you set a account password hint when you signed up, <b>Get account password hint</b> on the sign-in page emails it to you. If you forget the account password itself, the vault cannot be opened; you can delete the account and start again.</p>
 <p>Under <b>Settings › My account</b> you can also log out all sessions, purge the vault or delete the account.</p></section>
 
 <section id="import"><h2>Import</h2>
@@ -48,7 +48,7 @@
 
 <section id="passkeys"><h2>Passkeys</h2>
 <p><b>What is a passkey?</b> A passkey replaces a password with a key pair made for one site. The site keeps only the public half; the private half stays in AZET Pass, encrypted like your other items. When you sign in, AZET Pass proves it holds the private half without sending it, so there is nothing a fake site could catch and nothing a leak at the site could expose. You confirm with your device unlock (Touch ID, Face ID or your PIN) instead of typing a password.</p>
-<p>AZET Pass can store passkeys for websites that offer them: when a site asks to create a passkey, choose AZET Pass, and the passkey is saved in a login item and synced, encrypted, to your other devices. Signing in to pass.azet.io itself with a passkey is not supported; use your master password.</p></section>
+<p>AZET Pass can store passkeys for websites that offer them: when a site asks to create a passkey, choose AZET Pass, and the passkey is saved in a login item and synced, encrypted, to your other devices. Signing in to pass.azet.io itself with a passkey is not supported; use your account password.</p></section>
 
 <section id="two-step"><h2>Two-step login</h2>
 <p>Protect your account with an authenticator app (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS and others): <b>Settings › Security › Two-step login › Authenticator app › Manage</b>, scan the QR code and enter the code it shows.</p>
@@ -67,7 +67,7 @@
 <p>The browser extension can warn before you open a known phishing site, using a public list of phishing domains.</p></section>
 
 <section id="encryption"><h2>Encryption and keys</h2>
-<p>Your master password is stretched with PBKDF2-SHA256 (600,000 iterations by default) or Argon2id into a key that never leaves your device. Change the algorithm under <b>Settings › Security › Keys</b>. Changing it logs out your other sessions.</p>
+<p>Your account password is stretched with PBKDF2-SHA256 (600,000 iterations by default) or Argon2id into a key that never leaves your device. Change the algorithm under <b>Settings › Security › Keys</b>. Changing it logs out your other sessions.</p>
 <p>The <b>fingerprint phrase</b> (Settings › My account) is a sequence of words derived from your public key. Compare it when another device asks to approve a sign-in.</p>
 <p><b>Rotating your account encryption key</b> re-encrypts every item with a new key. Do it if you think your key was exposed; then log in again on every device.</p></section>
 
@@ -75,7 +75,7 @@
 <p>Item icons are fetched through pass.azet.io, so the websites do not see your IP address. Turn them off under <b>Settings › Appearance › Show website icons</b>.</p></section>
 
 <section id="server"><h2>Server</h2>
-<p>AZET Pass has one region: pass.azet.io, on Cloudflare Workers with a D1 database. It holds your email, a hash of your master password hash, the encrypted vault and, if you add one, your license key. Our server code is open source (MIT) on <a href="https://github.com/neulketing/azet-pass">GitHub</a>. The apps also let you enter your own self-hosted server address.</p></section>
+<p>AZET Pass has one region: pass.azet.io, on Cloudflare Workers with a D1 database. It holds your email, a hash of your account password hash, the encrypted vault and, if you add one, your license key. Our server code is open source (MIT) on <a href="https://github.com/neulketing/azet-pass">GitHub</a>. The apps also let you enter your own self-hosted server address.</p></section>
 
 <section id="browser"><h2>Browser requirements</h2>
 <p>The web vault needs a current browser with WebAssembly enabled: Chrome, Edge, Firefox, Safari or another up-to-date browser. Some locked-down or very old browsers turn WebAssembly off; enable it or use another browser.</p></section>
@@ -89,7 +89,7 @@
 <p>AZET Pass is for one person, a family or a small team. A family or team shares logins through a shared vault: the organizer invites each member with a link and confirms the member's fingerprint before any shared login is handed over (see the team page). These features are not part of AZET Pass, so the apps do not show them: emergency access, single sign-on (SSO), signing in to your vault with a passkey, and two-step login by email, Duo, YubiKey or security key. Use the authenticator app for two-step login.</p></section>
 
 <section id="contact"><h2>Contact</h2>
-<p>Email <a href="mailto:hello@azet.io">hello@azet.io</a>. Never send us your master password or recovery code: we will never ask for them.</p></section>
+<p>Email <a href="mailto:hello@azet.io">hello@azet.io</a>. Never send us your account password or recovery code: we will never ask for them.</p></section>
 <footer>AZET Pass, AZET LLC · <a href="https://azet.io/terms">Terms</a> · <a href="https://azet.io/privacy#pass">Privacy</a> · <a href="https://azet.io/products/pass">Product page</a></footer>
 </main></div>
 </body></html>

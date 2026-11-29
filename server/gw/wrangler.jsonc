@@ -7,11 +7,11 @@
   // refuses the deploy when the web vault folder is empty, has no bundle or still has the old mark (tools/check-web-vault.py)
   "build": { "command": "cd \"$(git rev-parse --show-toplevel)/server\" && python3 tools/check-web-vault.py public/web-vault" },
   "compatibility_date": "2026-10-01",
-  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": false }],
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": false }, { "type": "Data", "globs": ["**/*.png"], "fallthrough": false }],
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": false },
-  "assets": { "directory": "../public/web-vault", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash", "run_worker_first": ["/invite", "/invite/", "/team", "/team/", "/api/*", "/identity/*", "/notifications/*", "/icons/*", "/.well-known/*", "/desktop/*"] },
+  "assets": { "directory": "../public/web-vault", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash", "run_worker_first": ["/invite", "/invite/", "/invite-og.png", "/team", "/team/", "/api/*", "/identity/*", "/notifications/*", "/icons/*", "/.well-known/*", "/desktop/*"] },
   "routes": [{ "pattern": "pass.azet.io", "custom_domain": true }],
   "services": [{ "binding": "BACKEND", "service": "azet-pass" }]
 }

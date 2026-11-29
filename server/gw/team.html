@@ -137,7 +137,7 @@ const W = ko ? {
   stays: '비밀번호와 팀 키는 이 기기 밖으로 나가지 않습니다.', loadFail: '기록을 불러오지 못했어요', loadFailWhy: '연결을 확인하고 다시 열어 주세요.',
  kdf: '이 계정은 아직 여기서 열 수 없습니다(Argon2 계정).', bad: '이메일이나 비밀번호가 맞지 않습니다.',
   mkTitle: '공유 금고 만들기', mkWhy: '가족이나 팀, AI 계정과 로그인을 함께 쓰는 금고예요. 금고 열쇠는 이 기기에서 만들어지고 서버에는 암호화된 채로만 가요.', mkName: '이름 (예: 우리 팀)', mkGo: '만들기', mkFail: '만들지 못했어요',
-  joinTitle: '초대받은 금고에 참여', joinWhy: '초대받은 이메일의 AZET Pass 계정으로 로그인하세요.', joinNew: '계정이 아직 없어요. 이 비밀번호로 새로 만들기', joinShort: '새 계정의 계정 비밀번호는 12자 이상이어야 해요.',
+  joinTitle: '초대받은 금고에 참여', joinCreate: '계정 만들고 참여하기', joinWhy: '초대받은 이메일의 AZET Pass 계정으로 로그인하세요.', joinNew: '계정이 아직 없어요. 이 비밀번호로 새로 만들기', joinShort: '새 계정의 계정 비밀번호는 12자 이상이어야 해요.',
   joined: '참여했어요', joinedWhy: '초대한 사람에게 아래 지문을 읽어 주세요. 그쪽에서 확인하면 공유 로그인이 AZET Pass 앱과 웹 금고에 나타나요.', joinFail: '이 초대 링크는 이미 쓰였거나 만료됐어요. 이미 참여했다면 아래 지문을 초대한 사람에게 읽어 주세요.',
   memberTitle: '이 계정은 구성원이에요', memberWhy: '공유 로그인은 AZET Pass 앱과 웹 금고의 공유 금고에 있어요. 이 화면은 금고 관리자용이에요.', openVault: '웹 금고 열기',
   back: '뒤로', opening: '팀 금고를 여는 중…', hubSafe: '팀 키로 암호화해 공유하고 있어요', hubSafeWhy: '공유 로그인은 이 기기에서 암호화된 뒤 서버로 가요. 서버는 내용을 읽을 수 없어요.',
@@ -156,7 +156,7 @@ const W = ko ? {
   roOn: '켜짐 · 읽기만', roOff: '꺼짐 · 저장도 가능', kick: '이 금고에서 빼기', kickSure: '한 번 더 누르면 빼요', keepSafe: '안전하게 지키는 방법', safe1: '이 기기에서만 풀려요', safe1Why: '비밀번호는 팀 키가 있는 기기에서만 풀려요. 서버에는 암호문만 있어요.', safe2: 'AI가 읽으면 기록돼요', safe2Why: 'AI 계정이 이 로그인을 받아 갈 때마다 접근 기록에 남아요.',
 } : {
   mkTitle: 'Create a shared vault', mkWhy: 'A vault for sharing logins with your family, your team or AI accounts. Its key is made on this device and reaches the server only in encrypted form.', mkName: 'Name (e.g. Our team)', mkGo: 'Create', mkFail: 'The vault could not be created',
-  joinTitle: 'Join the vault you were invited to', joinWhy: 'Sign in with the AZET Pass account of the invited email address.', joinNew: 'I have no account yet. Create one with this password', joinShort: 'A new account password needs at least 12 characters.',
+  joinTitle: 'Join the vault you were invited to', joinCreate: 'Create your account and join', joinWhy: 'Sign in with the AZET Pass account of the invited email address.', joinNew: 'I have no account yet. Create one with this password', joinShort: 'A new account password needs at least 12 characters.',
   joined: 'You have joined', joinedWhy: 'Read the fingerprint below to the person who invited you. Once they confirm it, the shared logins appear in your AZET Pass apps and web vault.', joinFail: 'This invite link was already used or has expired. If you joined before, read the fingerprint below to the person who invited you.',
   memberTitle: 'This account is a member', memberWhy: 'Shared logins are in the shared vault of your AZET Pass apps and web vault. This page is for the organizer.', openVault: 'Open the web vault',
   back: 'Back', opening: 'Opening the team vault…', hubSafe: 'Shared with the team key, encrypted', hubSafeWhy: 'A shared login is encrypted on this device before it goes to the server. The server cannot read it.',
@@ -194,6 +194,21 @@ const api = async (method, path, body) => {
   const t = await r.text(); return t ? JSON.parse(t) : null
 }
 const INV = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(location.hash.slice(1)) ? location.hash.slice(1).split('.') : null // ids only: the parts go into a request path // /team#<vault>.<member>.<token>, the link an organizer sends
+// From an invite link: the invited address is filled in, and "first time here" on the invite page opens account creation.
+async function prefillJoin() {
+  const f = INV && app.querySelector('[data-form=signin]')
+  if (!f) return
+  if (new URLSearchParams(location.search).has('new')) {
+    const c = f.querySelector('[name=fresh]'); if (c) c.checked = true
+    f.querySelector('h2').textContent = W.joinCreate
+    f.querySelector('[name=password]').autocomplete = 'new-password'
+  }
+  try {
+    const r = await fetch(`/api/azet/invites/${encodeURIComponent(INV[1])}/${encodeURIComponent(INV[2])}`)
+    const e = f.querySelector('[name=email]')
+    if (r.ok) { const d = await r.json(); if (d.email && !e.value) { e.value = d.email; e.readOnly = true } }
+  } catch {}
+}
 const masterKeys = async (email, password, iter) => { const mk = await pbkdf2(enc.encode(password), enc.encode(email), iter); return { hash: b64(await pbkdf2(mk, enc.encode(password), 1)), stretched: new Uint8Array([...await expand(mk, 'enc'), ...await expand(mk, 'mac')]) } }
 const rsaPair = async () => { const k = await c.subtle.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-1' }, true, ['encrypt', 'decrypt']); return { pub: b64(await c.subtle.exportKey('spki', k.publicKey)), priv: new Uint8Array(await c.subtle.exportKey('pkcs8', k.privateKey)) } }
 const encB = async (key, bytes) => { const iv = c.getRandomValues(new Uint8Array(16)); const ct = new Uint8Array(await c.subtle.encrypt({ name: 'AES-CBC', iv }, await c.subtle.importKey('raw', key.slice(0, 32), 'AES-CBC', false, ['encrypt']), bytes)); return `2.${b64(iv)}|${b64(ct)}|${b64(await hmac(key.slice(32), new Uint8Array([...iv, ...ct])))}` }
@@ -431,7 +446,7 @@ async function render() {
   const app = document.getElementById('app')
   if (!S) { app.innerHTML = `<div class="bar"><span></span><h1>${W.app}</h1><span></span></div><main><form class="card login" data-form="signin"><h2>${INV ? W.joinTitle : W.signIn}</h2><p>${INV ? W.joinWhy : W.signInWhy}</p>
 <input class="field" name="email" type="email" autocomplete="username" placeholder="${W.email}" required><input class="field" name="password" type="password" autocomplete="current-password" placeholder="${W.pw}" required>
-${INV ? `<label class="check" style="padding:0 2px;height:40px;border:0;font-size:13px">${W.joinNew}<input type="checkbox" name="fresh"></label>` : ''}<button class="go">${W.go}</button><p class="err" role="alert"></p><div class="lock">${IC.lock}<span>${W.stays}</span></div></form></main>`; return }
+${INV ? `<label class="check" style="padding:0 2px;height:40px;border:0;font-size:13px">${W.joinNew}<input type="checkbox" name="fresh"></label>` : ''}<button class="go">${W.go}</button><p class="err" role="alert"></p><div class="lock">${IC.lock}<span>${W.stays}</span></div></form></main>`; prefillJoin(); return }
   if (S.mode) {
     const card = S.mode === 'joined' ? `<div class="card login"><h2>${S.joinFail ? W.joinTitle : W.joined}</h2><p>${S.joinFail ? W.joinFail : W.joinedWhy}</p><div class="mono">${await fingerprint(S.pub)}</div></div>`
       : S.mode === 'member' ? `<div class="card login"><h2>${W.memberTitle}</h2><p>${W.memberWhy}</p><a class="go" style="display:grid;place-items:center;text-decoration:none" href="/">${W.openVault}</a></div>`

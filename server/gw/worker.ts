@@ -5,6 +5,8 @@
 import TEAM from "./team.html";
 // The picture KakaoTalk, SMS and mail show beside an invite link (1200x630).
 import INVITE_OG from "./invite-og-2.jpg";
+// The character on the invite page (same as on the preview card).
+import INVITE_HERO from "./invite-hero.jpg";
 
 interface Env {
   BACKEND: Fetcher;
@@ -24,17 +26,65 @@ const AASA = { applinks: { details: [{ appIDs: ["95P4H2RG24.io.azet.pass"], comp
   webcredentials: { apps: ["95P4H2RG24.io.azet.pass"] } };
 
 // Family invite landing page: the token stays in the #fragment (never sent to a server); the page hands it to the app.
-const INVITE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AZET Pass</title><meta property="og:type" content="website"><meta property="og:site_name" content="AZET Pass"><meta property="og:title" content="초대장이 도착했어요 · AZET Pass"><meta property="og:description" content="가족이 비밀번호를 공유했어요. 누르면 앱에서 바로 열리고, 앱이 없으면 여기서 바로 가입돼요."><meta property="og:image" content="https://pass.azet.io/invite-og-2.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><style>body{margin:0;font:17px/1.5 -apple-system,system-ui,sans-serif;background:#f2f4f6;color:#1e1f21}
-main{max-width:420px;margin:0 auto;padding:48px 20px;text-align:center}h1{font-size:26px;line-height:1.35;margin:20px 0 8px}p{color:#757779;margin:0 0 24px}
-a.b{display:block;margin:8px 0;padding:16px;border-radius:16px;background:#3182f6;color:#fff;text-decoration:none;font-weight:600}a[hidden]{display:none}
-a.s{background:#fff;color:#36383a}.logo{display:block;width:76px;height:76px;margin:0 auto}</style></head>
-<body><main><svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate(512 512) scale(1) translate(-512 -512)"><rect width="1024" height="1024" rx="230" fill="#0d0d0d"/><g transform="translate(512 536) scale(.82) translate(-512 -512)"><path d="M262 822 512 196 762 822" fill="none" stroke="#fff" stroke-width="104" stroke-miterlimit="10"/><circle cx="512" cy="612" r="66" fill="#2f6fe8"/><path d="M486 650h52l26 172h-104z" fill="#2f6fe8"/></g></g></svg><h1 id="t">Your family invited you</h1><p id="d">Open this page on your phone. Install AZET Pass, then tap Open in the app.</p>
-<a class="b" id="open" href="#">Open in AZET Pass</a><a class="b s" id="get" href="https://apps.apple.com/app/id6823484052">Get AZET Pass for iPhone</a>
-<a class="b s" id="and" href="https://play.google.com/store/apps/details?id=io.azet.pass.lite">Get AZET Pass for Android</a><a class="b s" id="web" href="/team">Join in the browser</a></main>
-<script>var $=function(i){return document.getElementById(i)};if((navigator.language||'').indexOf('ko')==0){$('t').textContent='가족이 AZET Pass에 초대했어요';$('d').textContent='휴대폰에서 이 페이지를 여세요. AZET Pass를 설치한 뒤 「앱에서 열기」를 누르면 돼요.';$('open').textContent='앱에서 열기';$('get').textContent='iPhone용 AZET Pass 받기';$('and').textContent='Android용 AZET Pass 받기'}
-var u=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1),droid=/Android/.test(u);if(droid)$('get').hidden=true;if(ios)$('and').hidden=true;if($('get').dataset.off){$('get').hidden=true;if(ios){$('open').className='b s';$('web').className='b';$('open').before($('web'));$('d').textContent=(navigator.language||'').indexOf('ko')==0?'iPhone 앱은 곧 나와요. 지금은 브라우저에서 바로 참여할 수 있어요.':'The iPhone app is coming soon. You can join in the browser now.'}}
-$('open').href='azetpass://invite'+location.hash;$('web').href='/team'+location.hash;if((navigator.language||'').indexOf('ko')==0)$('web').textContent='브라우저에서 참여';</script></body></html>`;
+const INVITE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#9CBBFA">
+<title>AZET Pass 초대장</title><meta property="og:type" content="website"><meta property="og:site_name" content="AZET Pass"><meta property="og:title" content="초대장이 도착했어요 · AZET Pass"><meta property="og:description" content="가족이 비밀번호를 공유했어요. 누르면 앱에서 바로 열리고, 앱이 없으면 여기서 바로 가입돼요."><meta property="og:image" content="https://pass.azet.io/invite-og-2.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#9CBBFA}
+body{font:17px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",system-ui,sans-serif;color:#0d0d0d;-webkit-font-smoothing:antialiased}
+.top{max-width:460px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 24px 0;display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.3px}
+.top svg{width:30px;height:30px}
+.hero{display:flex;justify-content:center;padding:22px 0 0}
+.ring{width:232px;height:232px;border-radius:50%;border:7px solid #fff;overflow:hidden;background:#9CBBFA;box-shadow:0 18px 40px rgba(23,52,120,.18);animation:pop .7s cubic-bezier(.2,1.4,.4,1) both}
+.ring img{width:100%;height:100%;object-fit:cover;display:block}
+.sheet{max-width:460px;margin:-36px auto 0;background:#fff;border-radius:32px 32px 0 0;padding:58px 24px max(28px,env(safe-area-inset-bottom));min-height:calc(100vh - 270px)}
+.kick{display:inline-block;font-size:14px;font-weight:700;color:#2f6fe8;background:#eef3ff;border-radius:999px;padding:6px 12px;margin:0 0 14px}
+h1{font-size:30px;line-height:1.28;margin:0 0 12px;font-weight:800;letter-spacing:-1px;word-break:keep-all;animation:up .6s .1s both}
+.d{font-size:16px;color:#5d6066;margin:0 0 22px;word-break:keep-all;animation:up .6s .18s both}
+.who{display:flex;align-items:center;gap:12px;background:#F7F7F7;border-radius:20px;padding:14px 16px;margin:0 0 22px;animation:up .6s .24s both}
+.who b{display:block;font-size:15px}.who span{display:block;font-size:13px;color:#7a7d83;word-break:break-all}
+.av{flex:none;width:40px;height:40px;border-radius:50%;background:#0d0d0d;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+a.b{display:flex;align-items:center;justify-content:center;height:58px;margin:10px 0 0;border-radius:999px;background:#0d0d0d;color:#fff;text-decoration:none;font-weight:700;font-size:17px;letter-spacing:-.3px;transition:transform .12s}
+a.b:active{transform:scale(.97)}a.s{background:#F2F2F2;color:#0d0d0d}a.t{background:none;color:#5d6066;height:46px;font-weight:600;font-size:15px}a[hidden],.who[hidden],.kick[hidden]{display:none}
+.lock{display:flex;gap:8px;align-items:center;justify-content:center;margin:22px 0 0;font-size:13px;color:#8a8d93}
+.lock svg{width:15px;height:15px;flex:none}
+@keyframes pop{from{transform:scale(.6);opacity:0}}@keyframes up{from{transform:translateY(10px);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head>
+<body>
+<div class="top"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="230" fill="#0d0d0d"/><g transform="translate(512 536) scale(.82) translate(-512 -512)"><path d="M262 822 512 196 762 822" fill="none" stroke="#fff" stroke-width="104"/><circle cx="512" cy="612" r="66" fill="#2f6fe8"/><path d="M486 650h52l26 172h-104z" fill="#2f6fe8"/></g></svg>AZET Pass</div>
+<div class="hero"><div class="ring"><img src="/invite-hero.jpg" alt=""></div></div>
+<main class="sheet">
+<p class="kick" id="k">초대장</p>
+<h1 id="t">초대장이 도착했어요</h1>
+<p class="d" id="d">가족이 AZET Pass로 비밀번호를 공유했어요.</p>
+<div class="who" id="who" hidden><div class="av" id="av">A</div><div><b id="wn"></b><span id="we"></span></div></div>
+<a class="b" id="open" href="#">앱에서 열기</a>
+<a class="b s" id="web" href="/team">브라우저에서 바로 가입하기</a>
+<a class="b s" id="get" href="https://apps.apple.com/app/id6823484052">iPhone 앱 받기</a>
+<a class="b s" id="and" href="https://play.google.com/store/apps/details?id=io.azet.pass.lite">Android 앱 받기</a>
+<a class="b t" id="have" href="/team">이미 계정이 있어요 · 로그인</a>
+<div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span id="sf">비밀번호는 내 기기에서만 열려요. AZET도 볼 수 없어요.</span></div>
+</main>
+<script>
+var $=function(i){return document.getElementById(i)},ko=(navigator.language||'').indexOf('ko')==0;document.documentElement.lang=ko?'ko':'en';var h=location.hash,p=h.slice(1).split('.');
+var T=ko?{}:{k:'Invitation',t:'You have an invitation',d:'Your family shared passwords with you on AZET Pass.',open:'Open in the app',web:'Sign up in the browser',get:'Get the iPhone app',and:'Get the Android app',have:'I already have an account · Sign in',sf:'Passwords open only on your devices. Not even AZET can read them.'};
+for(var x in T)$(x)&&($(x).textContent=T[x]);
+var u=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1),droid=/Android/.test(u),phone=ios||droid,noIos=!!$('get').dataset.off;
+$('open').href='azetpass://invite'+h;$('web').href='/team?new=1'+h;$('have').href='/team'+h;
+// one clear next step per device: the app on a phone that has one, the browser everywhere else
+if(!phone||(ios&&noIos)){$('open').hidden=true;$('web').className='b';$('get').hidden=noIos||!ios;$('and').hidden=!droid}
+else{$('web').className='b s';$('get').hidden=!ios||noIos;$('and').hidden=!droid}
+if(!phone){$('get').hidden=true;$('and').hidden=true}
+if(p.length==3)fetch('/api/azet/invites/'+encodeURIComponent(p[1])+'/'+encodeURIComponent(p[2])).then(function(r){
+ if(!r.ok){$('k').hidden=true;$('t').textContent=ko?'초대 링크가 만료됐어요':'This invite link has expired';$('d').textContent=ko?'보낸 분께 새 링크를 부탁해 주세요. 새 링크를 받으면 바로 열 수 있어요.':'Ask the person who sent it for a new link.';['open','web','get','and','have'].forEach(function(i){$(i).hidden=true});return}
+ return r.json().then(function(v){
+  var by=v.invitedBy,name=v.displayName;
+  $('t').textContent=ko?(by?by+' 님이\\n비밀번호를 공유했어요':(name?name+' 님,\\n':'')+'초대장이 도착했어요'):(by?by+' shared passwords with you':(name?name+', you':'You')+' have an invitation');
+  $('t').style.whiteSpace='pre-line';
+  $('d').textContent=ko?'이 이메일로 받아요. 처음이라면 1분이면 가입돼요.':'It comes to this address. New here? Signing up takes a minute.';
+  $('who').hidden=false;$('wn').textContent=name||v.email;$('we').textContent=v.email;$('av').textContent=(name||v.email||'A').trim().charAt(0).toUpperCase();
+ })}).catch(function(){});
+</script></body></html>`;
 
 // Until the App Store lists the app its link answers 404: the page then leaves the iPhone button out and puts "Join in the browser" first.
 const APP_ID = "6823484052";
@@ -80,6 +130,7 @@ export default {
       const feed = await fetch(from, { cf: { cacheTtl: 300 } } as RequestInit);
       return new Response(feed.ok ? feed.body : "not found", { status: feed.ok ? 200 : 404, headers: { "content-type": "text/yaml; charset=utf-8", "cache-control": "public, max-age=300" } });
     }
+    if (path === "/invite-hero.jpg") return new Response(INVITE_HERO, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
     if (path === "/invite-og-2.jpg") return new Response(INVITE_OG, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
     if (path === "/invite" || path === "/invite/") return new Response(await invitePage(), { headers: OWN_PAGE });
     if (path === "/team" || path === "/team/") return new Response(TEAM, { headers: OWN_PAGE });

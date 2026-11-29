@@ -4,7 +4,7 @@
 // The team page (AI agent access log and access settings): one self-contained file, talks to /api only.
 import TEAM from "./team.html";
 // The picture KakaoTalk, SMS and mail show beside an invite link (1200x630).
-import INVITE_OG from "./invite-og.png";
+import INVITE_OG from "./invite-og-2.jpg";
 
 interface Env {
   BACKEND: Fetcher;
@@ -25,7 +25,7 @@ const AASA = { applinks: { details: [{ appIDs: ["95P4H2RG24.io.azet.pass"], comp
 
 // Family invite landing page: the token stays in the #fragment (never sent to a server); the page hands it to the app.
 const INVITE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AZET Pass</title><meta property="og:type" content="website"><meta property="og:site_name" content="AZET Pass"><meta property="og:title" content="AZET Pass에 초대받았어요"><meta property="og:description" content="공유된 비밀번호를 안전하게 받아 보세요. 눌러서 앱에서 열거나 바로 가입하세요."><meta property="og:image" content="https://pass.azet.io/invite-og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><style>body{margin:0;font:17px/1.5 -apple-system,system-ui,sans-serif;background:#f2f4f6;color:#1e1f21}
+<title>AZET Pass</title><meta property="og:type" content="website"><meta property="og:site_name" content="AZET Pass"><meta property="og:title" content="초대장이 도착했어요 · AZET Pass"><meta property="og:description" content="가족이 비밀번호를 공유했어요. 누르면 앱에서 바로 열리고, 앱이 없으면 여기서 바로 가입돼요."><meta property="og:image" content="https://pass.azet.io/invite-og-2.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><style>body{margin:0;font:17px/1.5 -apple-system,system-ui,sans-serif;background:#f2f4f6;color:#1e1f21}
 main{max-width:420px;margin:0 auto;padding:48px 20px;text-align:center}h1{font-size:26px;line-height:1.35;margin:20px 0 8px}p{color:#757779;margin:0 0 24px}
 a.b{display:block;margin:8px 0;padding:16px;border-radius:16px;background:#3182f6;color:#fff;text-decoration:none;font-weight:600}a[hidden]{display:none}
 a.s{background:#fff;color:#36383a}.logo{display:block;width:76px;height:76px;margin:0 auto}</style></head>
@@ -80,7 +80,7 @@ export default {
       const feed = await fetch(from, { cf: { cacheTtl: 300 } } as RequestInit);
       return new Response(feed.ok ? feed.body : "not found", { status: feed.ok ? 200 : 404, headers: { "content-type": "text/yaml; charset=utf-8", "cache-control": "public, max-age=300" } });
     }
-    if (path === "/invite-og.png") return new Response(INVITE_OG, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+    if (path === "/invite-og-2.jpg") return new Response(INVITE_OG, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
     if (path === "/invite" || path === "/invite/") return new Response(await invitePage(), { headers: OWN_PAGE });
     if (path === "/team" || path === "/team/") return new Response(TEAM, { headers: OWN_PAGE });
     if (!env.INTERNAL_KEY) return new Response("unavailable", { status: 503 });

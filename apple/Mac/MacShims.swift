@@ -22,7 +22,7 @@ extension NSColor {
     static let systemFill = NSColor.quaternaryLabelColor
 }
 
-enum UIKeyboardType { case `default`, URL, emailAddress, numberPad, numbersAndPunctuation, phonePad }
+enum UIKeyboardType { case `default`, URL, emailAddress, numberPad, asciiCapable, numbersAndPunctuation, phonePad }
 struct TextInputAutocapitalization { static let never = Self(), words = Self(), sentences = Self(), characters = Self() }
 enum NavigationBarTitleDisplayMode { case automatic, inline, large }
 enum DrawerDisplayMode { case automatic, always }

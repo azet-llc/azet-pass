@@ -331,6 +331,7 @@ pub fn api_router(env: Env) -> Router {
         .route("/api/organizations/{org_id}/collections/details", get(family::collections_details))
         .route("/api/organizations/{org_id}/users/{member_id}/azet/access", put(family::set_access))
         .route("/api/organizations/{org_id}/azet/access-log", get(family::access_log))
+        .route("/api/organizations/{org_id}/azet/license", get(family::team_license).post(family::set_team_license))
         .route("/api/organizations/{org_id}/azet/rotation", get(rotate::rotation))
         .route("/api/organizations/{org_id}/azet/rotate-key", post(rotate::rotate))
         .route("/api/organizations/{org_id}/azet/pins", put(rotate::set_pins))

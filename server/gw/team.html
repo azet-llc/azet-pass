@@ -133,6 +133,7 @@ const W = ko ? {
   readOne: (n, c) => `${n} 읽기 ${c}회`, readAll: (c) => `공유 로그인 ${c}개 읽기`, extend: '접근 기간 연장', on: '접근 켬', off: '접근 끔', wrote: (c) => `항목 ${c}개 바꿈`, deleted: (c) => `항목 ${c}개 지움`,
   sheet: '접근 설정', keep: '접근 유지 기간', days: (n) => `${n}일`, noEnd: '기한 없음', turnOff: 'AI 접근 끄기', turnOn: 'AI 접근 켜기',
   sheetNote: '유지 기간이 지나면 AI 계정은 공유 로그인과 팀 키를 받지 못해요. 끄면 바로 받지 못하고, 다시 켤 수 있어요. 바꾼 내용은 접근 기록에 남아요.',
+  seats: '좌석', seatsOf: (u, n) => `${n}석 중 ${u}석`, plan: 'AZET Pass 팀', planNone: '무료 금고는 5명까지예요. 팀 키를 넣으면 10석으로 늘고, 구성원 모두 Premium을 써요.', planOn: (d) => `팀 플랜을 쓰고 있어요. ${d}까지예요.`, planLife: '팀 플랜을 쓰고 있어요.', planEnd: '팀 플랜이 끝났어요. 지금 구성원은 그대로 쓰고, 새로 초대하려면 갱신이 필요해요.', planGiven: '이 금고에는 좌석이 이미 열려 있어요.', keyField: '팀 키 (AZET-…)', keyGo: '키 넣기', keyDone: '팀 좌석이 열렸어요', keyFail: '키를 넣지 못했어요', buy: '팀 플랜 구매',
   app: 'AZET Pass 팀', signIn: '팀 관리자 로그인', signInWhy: 'AI 계정이 공유 로그인을 언제 읽었는지 확인하고, 접근 기간을 정합니다.', email: '이메일', pw: '계정 비밀번호', go: '로그인',
   stays: '비밀번호와 팀 키는 이 기기 밖으로 나가지 않습니다.', loadFail: '기록을 불러오지 못했어요', loadFailWhy: '연결을 확인하고 다시 열어 주세요.',
  kdf: '이 계정은 아직 여기서 열 수 없습니다(Argon2 계정).', bad: '이메일이나 비밀번호가 맞지 않습니다.',
@@ -182,6 +183,7 @@ const W = ko ? {
   wrote: (c) => `Changed ${c} ${c === 1 ? 'item' : 'items'}`, deleted: (c) => `Deleted ${c} ${c === 1 ? 'item' : 'items'}`,
   sheet: 'Access settings', keep: 'Keep access for', days: (n) => `${n} ${n === 1 ? 'day' : 'days'}`, noEnd: 'No end date', turnOff: 'Turn off AI access', turnOn: 'Turn on AI access',
   sheetNote: 'After this period an AI agent account no longer receives shared logins or the team key. Turning access off stops it at once, and you can turn it back on. Each change is written to the access log.',
+  seats: 'Seats', seatsOf: (u, n) => `${u} of ${n}`, plan: 'AZET Pass Team', planNone: 'A free vault holds 5 people. A team key opens 10 seats and gives every member Premium.', planOn: (d) => `The team plan is on, ${d}.`, planLife: 'The team plan is on.', planEnd: 'The team plan has ended. Today’s members stay; renew it to invite more.', planGiven: 'The seats of this vault are already open.', keyField: 'Team key (AZET-…)', keyGo: 'Enter key', keyDone: 'The team seats are open', keyFail: 'The key could not be entered', buy: 'Buy the team plan',
   app: 'AZET Pass Team', signIn: 'Team organizer sign-in', signInWhy: 'See when AI agent accounts read shared logins, and set how long their access lasts.', email: 'Email', pw: 'Account password', go: 'Sign in',
   stays: 'Your password and the team key never leave this device.', loadFail: 'The log could not be loaded', loadFailWhy: 'Check the connection and open this page again.',
  kdf: 'This account cannot be opened here yet (Argon2 account).', bad: 'The email or password is not right.',
@@ -190,7 +192,7 @@ document.title = W.app
 let S = null // { tok, priv, org, orgKey, members, names }
 const api = async (method, path, body) => {
   const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(S?.tok ? { authorization: `Bearer ${S.tok}` } : {}) }, body: body ? JSON.stringify(body) : undefined })
-  if (!r.ok) throw new Error(`${r.status}`)
+  if (!r.ok) { const j = await r.json().catch(() => null); throw Object.assign(new Error(`${r.status}`), { why: j?.message || j?.error }) }
   const t = await r.text(); return t ? JSON.parse(t) : null
 }
 const INV = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(location.hash.slice(1)) ? location.hash.slice(1).split('.') : null // ids only: the parts go into a request path // /team#<vault>.<member>.<token>, the link an organizer sends
@@ -330,6 +332,7 @@ async function loadAll() {
   }
   S.items = list.sort((a, b) => a.name.localeCompare(b.name, LANG))
   S.log = await loadLog()
+  S.plan = await api('GET', `/api/organizations/${o}/azet/license`).catch(() => null)
 }
 const sees = (x) => S.members.filter((m) => m.status === 2 && (m.accessAll || m.collections.some((v) => x.vaults.includes(v.id))))
 const initial = (n) => esc([...(n || '?')][0].toUpperCase())
@@ -384,7 +387,8 @@ function hub() {
 <a class="card verify" href="/help/${ko ? 'ko.html' : ''}#encryption" target="_blank" rel="noopener"><div class="dot ok">${IC.check}</div><div><b>${W.hubSafe}</b><p>${W.hubSafeWhy}</p></div><i class="chev">${IC.chev}</i></a>
 <p class="day">${W.whoSees}</p>
 <div class="card list">${nav('people', W.people, W.nPeople(S.members.filter((m) => !m.agent).length))}${nav('agents', W.agents, W.nAgents(S.members.filter((m) => m.agent).length))}</div>
-<div class="card list">${nav('logins', W.logins, S.items.length, IC.key)}</div>
+${S.plan ? `<div class="card list"><button class="row nav" data-act="plan"><div class="t"><b>${W.seats}</b></div><time>${W.seatsOf(S.plan.used, S.plan.seats)}</time><i class="chev">${IC.chev}</i></button></div>
+` : ''}<div class="card list">${nav('logins', W.logins, S.items.length, IC.key)}</div>
 <div class="card list">${nav('log', W.title, S.log.state === 'ok' ? '' : '!', IC.time)}</div>
 <p class="note">${W.hubNote}</p></main>`
 }
@@ -439,6 +443,8 @@ const vaultPick = () => S.vaults.length > 1 ? `<select class="field" name="vault
 const inviteSheet = (agent) => wrap(agent ? W.inviteAgent : W.invite, `<input class="field" name="email" type="email" autocomplete="off" placeholder="${W.email}" required><input class="field" name="name" autocomplete="off" maxlength="60" placeholder="${W.nameOpt}">${vaultPick()}
 <div class="group"><label class="check">${W.readOnly}<input type="checkbox" name="ro" ${agent ? 'checked' : ''}></label>${agent ? `<label class="check">${W.keep30}<input type="checkbox" name="d30" checked></label>` : ''}</div>
 <input type="hidden" name="agent" value="${agent ? 1 : ''}"><button class="go">${W.inviteGo}</button><p class="err" role="alert"></p>`, 'invite')
+const planSheet = () => { const p = S.plan, given = p.state === 'none' && p.seats > 5
+  return wrap(W.plan, `<p>${given ? W.planGiven : p.state === 'active' ? (p.expiresAt ? W.planOn(LANG.startsWith('ko') ? new Date(p.expiresAt).toLocaleDateString(LANG) : 'until ' + new Date(p.expiresAt).toLocaleDateString(LANG)) : W.planLife) : p.state === 'expired' ? W.planEnd : W.planNone}</p>${given ? '' : `<input class="field" name="key" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${W.keyField}" aria-label="${W.keyField}" required><button class="go">${W.keyGo}</button><p class="err" role="alert"></p>${p.state === 'active' ? '' : `<a class="go" style="display:grid;place-items:center;text-decoration:none" href="https://checkout.azet.io/buy?product=pass&amp;plan=pass-team-yearly" target="_blank" rel="noopener">${W.buy}</a>`}`}`, given ? '' : 'plan') }
 const addSheet = () => wrap(W.add, `<input class="field" name="name" autocomplete="off" maxlength="120" placeholder="${W.itemName}" required><input class="field" name="user" autocomplete="off" placeholder="${W.user}"><input class="field" name="pw" type="password" autocomplete="new-password" placeholder="${W.pass}"><input class="field" name="uri" inputmode="url" autocomplete="off" placeholder="${W.site}">${vaultPick()}
 <button class="go">${W.addGo}</button><p class="err" role="alert"></p>`, 'add')
 const open = (n) => { document.querySelector('.scrim')?.remove(); document.body.append(n) }
@@ -469,6 +475,7 @@ document.addEventListener('submit', async (ev) => {
   try {
     if (kind === 'signin') { await signIn(f.email.value, f.password.value, f.fresh?.checked); return render() }
     if (kind === 'create') { await createVault(f.name.value.trim()); return render() }
+    if (kind === 'plan') { S.plan = await api('POST', `/api/organizations/${S.org}/azet/license`, { key: f.key.value }); document.querySelector('.scrim')?.remove(); await render(); return toast(W.keyDone) }
     if (kind === 'invite') {
       const r = await api('POST', `/api/organizations/${S.org}/users/invite`, { emails: [f.email.value.trim().toLowerCase()], type: 2, displayName: f.name.value.trim() || undefined, agent: !!f.agent.value, ...(f.d30?.checked ? { accessDays: 30 } : {}), collections: [{ id: f.vault.value, readOnly: f.ro.checked }] })
       V = { name: f.agent.value ? 'agents' : 'people' }; await reload(); return open(await memberSheet(S.members.find((m) => m.id === r.data[0].id)))
@@ -480,7 +487,7 @@ document.addEventListener('submit', async (ev) => {
     }
   } catch (e) {
     if (kind === 'signin') S = null
-    err.textContent = kind === 'create' ? `${W.mkFail} (${esc(e.message)})` : e.message === 'short' ? W.joinShort : kind === 'invite' ? `${W.inviteFail} (${esc(e.message)})` : kind === 'add' ? `${W.addFail} (${esc(e.message)})` : e.message === 'kdf' ? W.kdf : W.bad
+    err.textContent = kind === 'create' ? `${W.mkFail} (${esc(e.message)})` : kind === 'plan' ? `${W.keyFail} (${e.why || e.message})` : e.message === 'short' ? W.joinShort : kind === 'invite' ? `${W.inviteFail} (${e.why || e.message})` : kind === 'add' ? `${W.addFail} (${esc(e.message)})` : e.message === 'kdf' ? W.kdf : W.bad
     btn.disabled = false
   }
 })
@@ -497,6 +504,7 @@ document.addEventListener('click', async (ev) => {
   if (act === 'close') { if (ev.target === el) el.remove(); return }
   if (act === 'out') { S = null; V = { name: 'hub' }; return render() }
   if (act === 'settings') return open(accessSheet())
+  if (act === 'plan') return open(planSheet())
   if (act === 'member') { await reload(); return open(await memberSheet(S.members.find((m) => m.id === id))) } // reload: the member may have joined since the list was drawn
   if (act === 'invite') return open(inviteSheet(!!el.dataset.agent))
   if (act === 'add') return open(addSheet())

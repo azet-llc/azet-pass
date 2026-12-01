@@ -13,6 +13,7 @@ use crate::auth::Claims;
 use crate::d1_query;
 use crate::db;
 use crate::error::AppError;
+use crate::handlers::azet;
 
 const OWNER: i64 = 0;
 const ADMIN: i64 = 1;
@@ -270,6 +271,32 @@ pub async fn public_key(claims: Claims, State(env): State<Arc<Env>>, Path(org_id
     Ok(Json(json!({"object": "organizationPublicKey", "publicKey": org["public_key"]})))
 }
 
+/// GET /api/organizations/{org_id}/azet/license — seats and the team plan's end; never the key itself.
+#[worker::send]
+pub async fn team_license(claims: Claims, State(env): State<Arc<Env>>, Path(org_id): Path<String>) -> Result<Json<Value>, AppError> {
+    let db = db::get_db(&env)?;
+    organizer(&db, &org_id, &claims.sub).await?;
+    let live = azet::refresh_team(&env, &org_id).await;
+    let o: Value = db
+        .prepare("SELECT seats, azet_license, azet_expires_at, (SELECT COUNT(*) FROM org_members WHERE org_id = ?1 AND type != 5) AS used FROM organizations WHERE id = ?1")
+        .bind(&[org_id.into()])?
+        .first(None)
+        .await?
+        .ok_or(AppError::Internal)?;
+    let state = if live { "active" } else if o["azet_license"].is_string() { "expired" } else { "none" };
+    Ok(Json(json!({"seats": o["seats"], "used": o["used"], "state": state, "expiresAt": o["azet_expires_at"], "object": "azetTeamLicense"})))
+}
+
+/// POST /api/organizations/{org_id}/azet/license {key} — an organizer enters the team key they bought.
+#[worker::send]
+pub async fn set_team_license(claims: Claims, State(env): State<Arc<Env>>, Path(org_id): Path<String>, Json(p): Json<Value>) -> Result<Json<Value>, AppError> {
+    let db = db::get_db(&env)?;
+    organizer(&db, &org_id, &claims.sub).await?;
+    azet::activate_team(&env, &org_id, &s(&p, "key").unwrap_or_default()).await?;
+    touch_org_users(&env, &db, &org_id).await?;
+    team_license(claims, State(env), Path(org_id)).await
+}
+
 /// GET /api/organizations/{org_id}/users — the family list (organizers see invite tokens to resend links).
 #[worker::send]
 pub async fn members(claims: Claims, State(env): State<Arc<Env>>, Path(org_id): Path<String>) -> Result<Json<Value>, AppError> {
@@ -318,6 +345,7 @@ pub async fn invite(claims: Claims, State(env): State<Arc<Env>>, Path(org_id): P
     if emails.is_empty() {
         return Err(bad("emails"));
     }
+    azet::refresh_team(&env, &org_id).await;
     let used: Value = db.prepare("SELECT COUNT(*) AS n, (SELECT seats FROM organizations WHERE id = ?1) AS seats FROM org_members WHERE org_id = ?1 AND type != 5").bind(&[org_id.clone().into()])?.first(None).await?.ok_or(AppError::Internal)?;
     if t != GUEST && i(&used, "n") + emails.len() as i64 > i(&used, "seats") {
         return Err(bad(&if i(&used, "seats") == 5 { "A family has 5 people. Remove someone or invite as a guest.".to_string() } else { format!("This team has {} seats. Remove someone or invite as a guest.", i(&used, "seats")) }));

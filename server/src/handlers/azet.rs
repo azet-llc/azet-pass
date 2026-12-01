@@ -45,8 +45,137 @@ pub fn user_premium(row: &Value) -> bool {
     )
 }
 
-/// Looks the account's licence state up, re-validating with the licence service when the cache is a day old.
+/// Premium from the account's own key, or from a seat in a team whose licence is live.
 pub async fn premium_for(env: &Env, user_id: &str) -> bool {
+    own_premium(env, user_id).await || team_premium(env, user_id).await
+}
+
+async fn team_premium(env: &Env, user_id: &str) -> bool {
+    let Ok(db) = db::get_db(env) else {
+        return false;
+    };
+    let Ok(q) = db
+        .prepare("SELECT o.id FROM org_members m JOIN organizations o ON o.id = m.org_id WHERE m.user_id = ?1 AND m.status = 2 AND m.type != 5 AND o.azet_license IS NOT NULL AND (m.access_until IS NULL OR m.access_until > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))")
+        .bind(&[user_id.into()])
+    else {
+        return false;
+    };
+    let rows = q.all().await.and_then(|r| r.results::<Value>()).unwrap_or_default();
+    for r in rows {
+        if let Some(id) = r["id"].as_str() {
+            if refresh_team(env, id).await {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub const FAMILY_SEATS: i64 = 5;
+
+/// Whether a team's licence is live, re-validated at most once a day. The seats follow the answer: the plan's while it
+/// is live, a family's 5 once it ended (nobody is removed, only new invites stop). Teams without a key are not touched.
+pub async fn refresh_team(env: &Env, org_id: &str) -> bool {
+    let Ok(db) = db::get_db(env) else {
+        return false;
+    };
+    let Ok(q) = db
+        .prepare("SELECT azet_license, azet_seats, azet_status, azet_expires_at, azet_checked_at FROM organizations WHERE id = ?1 AND azet_license IS NOT NULL")
+        .bind(&[org_id.into()])
+    else {
+        return false;
+    };
+    let Ok(Some(row)) = q.first::<Value>(None).await else {
+        return false;
+    };
+    let key = row["azet_license"].as_str().unwrap_or("");
+    if stale(&row) {
+        if let Ok((200, body)) = suite(env, "validate", json!({"product": "pass", "device_id": org_id, "license_key": key})).await {
+            return store_team(env, org_id, key, row["azet_seats"].as_i64().unwrap_or(FAMILY_SEATS), &body).await.unwrap_or(false);
+        }
+    }
+    user_premium(&row)
+}
+
+/// Writes a licence answer to the team and sets its seats; `Err` when another team already holds the key.
+async fn store_team(env: &Env, org_id: &str, key: &str, seats: i64, body: &Value) -> Result<bool, AppError> {
+    let db = db::get_db(env)?;
+    let now = db::now_string();
+    let live = premium_from(body["status"].as_str(), body["expires_at"].as_str(), Some(&now), Utc::now());
+    let open = if live { seats } else { FAMILY_SEATS };
+    db.prepare("UPDATE organizations SET azet_license = ?1, azet_seats = ?2, azet_status = ?3, azet_expires_at = ?4, azet_checked_at = ?5, seats = ?6 WHERE id = ?7")
+        .bind(&[
+            key.into(),
+            (seats as f64).into(),
+            body["status"].as_str().unwrap_or("none").into(),
+            body["expires_at"].as_str().map(str::to_string).into(),
+            now.into(),
+            (open as f64).into(),
+            org_id.into(),
+        ])?
+        .run()
+        .await
+        .map_err(|_| AppError::BadRequest(KEY_ON_OTHER_TEAM.into()))?;
+    Ok(live)
+}
+
+const KEY_ON_OTHER_TEAM: &str = "This key already opens another team. One key is for one team.";
+const NOT_REACHED: &str = "The license server could not be reached. Nothing was changed. Check the connection and try again.";
+
+fn is_team_plan(plan: &Value) -> bool {
+    plan.as_str().is_some_and(|p| p.starts_with("pass-team"))
+}
+
+/// The AZET key inside any text (a licence file, a pasted line).
+fn key_in(text: &str) -> Result<String, AppError> {
+    text.to_uppercase()
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+        .find(|w| w.len() == 28 && w.starts_with("AZET-"))
+        .map(str::to_string)
+        .ok_or_else(|| AppError::BadRequest(contract_sentence("invalid_key")))
+}
+
+/// Puts a team key on a team (the caller has checked that the person organizes it): the plan's seats open.
+/// The plan is read first (`seats` changes nothing), so a one-person key is never spent on a team.
+pub async fn activate_team(env: &Env, org_id: &str, text: &str) -> Result<(), AppError> {
+    let key = key_in(text)?;
+    let db = db::get_db(env)?;
+    let org: Value = db
+        .prepare("SELECT seats, azet_license, (SELECT COUNT(*) FROM organizations WHERE azet_license = ?2 AND id != ?1) AS taken FROM organizations WHERE id = ?1")
+        .bind(&[org_id.into(), key.clone().into()])?
+        .first(None)
+        .await?
+        .ok_or(AppError::Internal)?;
+    if org["taken"].as_i64().unwrap_or(0) > 0 {
+        return Err(AppError::BadRequest(KEY_ON_OTHER_TEAM.into()));
+    }
+    let seats = org["seats"].as_i64().unwrap_or(0);
+    if org["azet_license"].is_null() && seats > FAMILY_SEATS {
+        return Err(AppError::BadRequest(format!("This team already has {seats} seats and needs no key.")));
+    }
+    let unreached = |_| AppError::BadRequest(NOT_REACHED.into());
+    let (status, plan) = suite(env, "seats", json!({"license_key": key})).await.map_err(unreached)?;
+    if status == 200 && !is_team_plan(&plan["plan"]) {
+        return Err(AppError::BadRequest("This key is for one person or a family. A team needs an AZET Pass Team key.".into()));
+    }
+    let body = json!({"license_key": key, "product": "pass", "device_id": org_id, "device_name": "AZET Pass team", "platform": "account"});
+    let (status, answer) = suite(env, "activate", body).await.map_err(unreached)?;
+    if status != 200 || !is_team_plan(&answer["plan"]) {
+        return Err(AppError::BadRequest(contract_sentence(answer["error"].as_str().unwrap_or("unknown"))));
+    }
+    store_team(env, org_id, &key, answer["seats"].as_i64().unwrap_or(FAMILY_SEATS), &answer).await?;
+    Ok(())
+}
+
+fn stale(row: &Value) -> bool {
+    row["azet_checked_at"]
+        .as_str()
+        .and_then(|c| DateTime::parse_from_rfc3339(c).ok())
+        .map_or(true, |c| Utc::now() - c.with_timezone(&Utc) > Duration::hours(RECHECK_HOURS))
+}
+
+/// Looks the account's licence state up, re-validating with the licence service when the cache is a day old.
+async fn own_premium(env: &Env, user_id: &str) -> bool {
     let Ok(db) = db::get_db(env) else {
         return false;
     };
@@ -63,14 +192,7 @@ pub async fn premium_for(env: &Env, user_id: &str) -> bool {
         .get("azet_license")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    let stale = row
-        .get("azet_checked_at")
-        .and_then(|v| v.as_str())
-        .and_then(|c| DateTime::parse_from_rfc3339(c).ok())
-        .map_or(true, |c| {
-            Utc::now() - c.with_timezone(&Utc) > Duration::hours(RECHECK_HOURS)
-        });
-    if !key.is_empty() && stale {
+    if !key.is_empty() && stale(&row) {
         // A failed check does not move "last checked" (CONTRACT), so the grace runs from the last good answer.
         if let Ok((200, body)) = suite(
             env,
@@ -127,19 +249,20 @@ pub async fn post_license(
     State(env): State<Arc<Env>>,
     body: Bytes,
 ) -> Result<Json<Value>, AppError> {
-    let text = String::from_utf8_lossy(&body).to_uppercase();
-    let key = text
-        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
-        .find(|w| w.len() == 28 && w.starts_with("AZET-"))
-        .ok_or_else(|| AppError::BadRequest("This key was not recognised. Keys look like AZET-XXXXX-XXXXX-XXXXX-XXXXX. Check it against your order email.".into()))?
-        .to_string();
+    let key = key_in(&String::from_utf8_lossy(&body))?;
+    // a team key belongs on a team: reading its plan changes nothing
+    if let Ok((200, k)) = suite(&env, "seats", json!({"license_key": key})).await {
+        if is_team_plan(&k["plan"]) {
+            return Err(AppError::BadRequest("This is a team key. Enter it at pass.azet.io/team; everyone in the team gets Premium.".into()));
+        }
+    }
     let (status, answer) = suite(
         &env,
         "activate",
         json!({"license_key": key, "product": "pass", "device_id": claims.sub, "device_name": "AZET Pass account", "platform": "account"}),
     )
     .await
-    .map_err(|_| AppError::BadRequest("The license server could not be reached. Nothing was changed. Check the connection and try again.".into()))?;
+    .map_err(|_| AppError::BadRequest(NOT_REACHED.into()))?;
     if status != 200 {
         return Err(AppError::BadRequest(contract_sentence(
             answer["error"].as_str().unwrap_or("unknown"),
@@ -192,6 +315,12 @@ fn contract_sentence(code: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn team_keys() {
+        assert!(is_team_plan(&json!("pass-team-yearly")) && !is_team_plan(&json!("pass-family-yearly")) && !is_team_plan(&Value::Null));
+        assert_eq!(key_in("key: azet-abcde-12345-fghjk-6789m\n").ok().as_deref(), Some("AZET-ABCDE-12345-FGHJK-6789M"));
+        assert!(key_in("AZET-short").is_err());
+    }
     #[test]
     fn premium_rules() {
         let now = DateTime::parse_from_rfc3339("2026-10-06T00:00:00Z")

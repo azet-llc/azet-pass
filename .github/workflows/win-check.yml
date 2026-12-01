@@ -1,5 +1,5 @@
 # Installs a published AZET Pass for Windows release on a real Windows machine and checks it: signature, silent
-# install, version, update feed file, first launch stays up, uninstall. Run by hand: gh workflow run win-check.yml -f tag=v2026.10.4-win1
+# install, version, update feed file, first launch stays up, extension offered to Chrome and Edge, uninstall. Run by hand: gh workflow run win-check.yml -f tag=v2026.10.4-win1
 name: win-check
 on:
   workflow_dispatch:
@@ -44,11 +44,38 @@ jobs:
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           New-Item -ItemType Directory -Force shots | Out-Null; $bmp.Save("$PWD\shots\first-launch.png")
           $q | Stop-Process -Force
+      - name: Browser extension is offered to new Chrome and Edge profiles
+        run: |
+          $want = @(
+            @{ n='chrome'; key='HKCU:\Software\Google\Chrome\Extensions'; id='oebebhkfjadcififpfdobgahnlmloekf'; exe="$env:ProgramFiles\Google\Chrome\Application\chrome.exe" },
+            @{ n='msedge'; key='HKCU:\Software\Microsoft\Edge\Extensions'; id='elggmiecclcjdhifdfpdbfcihefhaccm'; exe="${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" })
+          $bad = 0
+          foreach ($w in $want) {
+            $u = (Get-ItemProperty "$($w.key)\$($w.id)" -ErrorAction SilentlyContinue).update_url
+            "$($w.n) registered: $u"; if (-not $u) { $bad++; continue }
+            $prof = "$env:RUNNER_TEMP\prof-$($w.n)"
+            Start-Process $w.exe -ArgumentList "--user-data-dir=$prof", '--no-first-run', '--no-default-browser-check', 'about:blank'
+            $m = $null
+            for ($i = 0; $i -lt 24 -and -not $m; $i++) { Start-Sleep 5; $m = Get-ChildItem "$prof\Default\Extensions\$($w.id)\*\manifest.json" -ErrorAction SilentlyContinue }
+            Start-Sleep 5
+            New-Item -ItemType Directory -Force shots | Out-Null
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save("$PWD\shots\$($w.n).png")
+            Stop-Process -Name $w.n -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+            if ($m) {
+              $j = Get-Content $m[0].FullName -Raw | ConvertFrom-Json; "$($w.n) installed $($j.version) hosts $($j.host_permissions -join ',')"
+              $pf = Get-ChildItem "$prof\Default\Secure Preferences", "$prof\Default\Preferences" -ErrorAction SilentlyContinue
+              foreach ($f in $pf) { $e = ((Get-Content $f.FullName -Raw | ConvertFrom-Json).extensions.settings).($w.id); if ($e) { "$($w.n) state location=$($e.location) disable_reasons=$($e.disable_reasons -join ',')" } }
+            } else { "$($w.n) NOT installed"; $bad++ }
+          }
+          if ($bad) { exit 1 }
       - name: Uninstall
         run: |
           $u = Get-ChildItem $env:DIR -Filter "Uninstall*.exe" | Select-Object -First 1
           Start-Process $u.FullName -ArgumentList '/S' -Wait; Start-Sleep 8
           if (Test-Path "$env:DIR\AZET Pass.exe") { "still installed"; exit 1 } else { "removed" }
+          if ((Test-Path HKCU:\Software\Google\Chrome\Extensions\oebebhkfjadcififpfdobgahnlmloekf) -or (Test-Path HKCU:\Software\Microsoft\Edge\Extensions\elggmiecclcjdhifdfpdbfcihefhaccm)) { "extension still registered"; exit 1 } else { "extension registration removed" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots/, retention-days: 3 }

@@ -217,9 +217,28 @@ for (const f of ['apps/desktop/src/main.ts', 'apps/desktop/src/app/app.component
   fs.writeFileSync(p(f), s.replaceAll('bitwarden://', 'azetpass://').replaceAll('ProtocolClient("bitwarden"', 'ProtocolClient("azetpass"'))
 }
 swap('apps/desktop/electron-builder.json', [['"name": "Bitwarden",\n      "schemes": [\n        "bitwarden"\n      ]', '"name": "AZET Pass",\n      "schemes": [\n        "azetpass"\n      ]']])
+// ---- (3) the browser extension comes with the Windows app ----
+// The installer names our store extension in the browser's own "external extensions" list, so every profile on the
+// computer is offered it; the browser itself asks the person before it turns on. Uninstalling the app takes it back,
+// an update does not (the old uninstaller runs with --updated). The NSIS target reads resources/installer.nsh.
+// Windows keeps HKCU\Software in one view, and the app installs per user, so one key per browser is enough.
+const EXTENSIONS = [
+  ['Software\\Google\\Chrome\\Extensions\\oebebhkfjadcififpfdobgahnlmloekf', 'https://clients2.google.com/service/update2/crx'],
+  ['Software\\Microsoft\\Edge\\Extensions\\elggmiecclcjdhifdfpdbfcihefhaccm', 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'],
+]
+fs.writeFileSync(p('apps/desktop/resources/installer.nsh'), `!macro customInstall
+${EXTENSIONS.map(([key, url]) => `  WriteRegStr HKCU "${key}" "update_url" "${url}"`).join('\n')}
+!macroend
+
+!macro customUnInstall
+  \${ifNot} \${isUpdated}
+${EXTENSIONS.map(([key]) => `    DeleteRegKey HKCU "${key}"`).join('\n')}
+  \${endIf}
+!macroend
+`)
 if (version) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`rebrand-desktop: bad version ${version}`)
   for (const f of ['apps/desktop/package.json', 'apps/desktop/src/package.json'])
     swap(f, [[/"version": "[^"]+"/.exec(fs.readFileSync(p(f), 'utf8'))[0], `"version": "${version}"`]])
 }
-console.log('rebrand-desktop: import-everything + silent updates')
+console.log('rebrand-desktop: import-everything + silent updates + browser extension')

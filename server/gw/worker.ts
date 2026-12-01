@@ -127,7 +127,8 @@ export default {
       if (!/^[A-Za-z0-9._-]+$/.test(file)) return new Response("not found", { status: 404 });
       const from = `https://github.com/azet-llc/azet-pass/releases/download/${file.endsWith(".yml") ? FEED_RELEASE : desktopTag(file)}/${file}`;
       if (!file.endsWith(".yml")) return Response.redirect(from, 302);
-      const feed = await fetch(from, { cf: { cacheTtl: 300 } } as RequestInit);
+      // a 404 seen while a ship script swaps the feed file must not be kept (12-02: "not found" for 5 minutes)
+      const feed = await fetch(from, { cf: { cacheTtlByStatus: { "200-299": 300, "300-599": 0 } } } as RequestInit);
       return new Response(feed.ok ? feed.body : "not found", { status: feed.ok ? 200 : 404, headers: { "content-type": "text/yaml; charset=utf-8", "cache-control": "public, max-age=300" } });
     }
     if (path === "/invite-hero.jpg") return new Response(INVITE_HERO, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });

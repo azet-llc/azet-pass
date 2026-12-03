@@ -178,6 +178,16 @@ assert.equal((await ok(b.tok, 'GET', `/api/ciphers/${veiled.id}`)).viewPassword,
 assert.equal((await ok(b.tok, 'GET', `/api/ciphers/${veiled.id}`)).edit, false, 'and not editable')
 assert.equal((await sync(a)).ciphers.find((x) => x.id === veiled.id).viewPassword, true, 'the organizer sees it')
 assert.equal((await sync(b)).ciphers.find((x) => x.id === item.id).viewPassword, true, 'an ordinary vault shows it')
+for (const [u, id, who] of [[a, veiled.id, 'organizer, shared item'], [b, item.id, 'member with write']]) {
+  const one = await ok(u.tok, 'GET', `/api/ciphers/${id}`)
+  assert.deepEqual([one.edit, one.viewPassword], [true, true], `single item, ${who}: may edit and see the password`)
+}
+const pv = await ok(b.tok, 'POST', '/api/ciphers', { type: 2, name: await encS(b.userKey, 'p'), notes: null, secureNote: { type: 0 } })
+const pvOne = await ok(b.tok, 'GET', `/api/ciphers/${pv.id}`)
+assert.deepEqual([pvOne.edit, pvOne.viewPassword], [true, true], 'single item, personal: may edit and see the password')
+const edited = await ok(b.tok, 'PUT', `/api/ciphers/${item.id}`, { ...(await cipher(orgKey, SENT.name, SENT.user, SENT.pass + '2')), organizationId: org.id })
+assert.deepEqual([edited.edit, edited.viewPassword], [true, true], 'the answer to an edit says so too')
+await ok(b.tok, 'DELETE', `/api/ciphers/${pv.id}`)
 for (const x of [both, hid, veiled]) await ok(a.tok, 'DELETE', `/api/ciphers/${x.id}`)
 for (const x of [secret, veil]) await ok(a.tok, 'DELETE', `/api/organizations/${org.id}/collections/${x.id}`)
 console.log('4a vault moves need write on every vault added or taken away; readers change nothing; hidden passwords: ok')
@@ -268,8 +278,8 @@ await ok(e.tok, 'POST', `/api/organizations/${org.id}/users/${einv.id}/accept`, 
 const epub = (await ok(a.tok, 'GET', `/api/organizations/${org.id}/users`)).data.find((m) => m.email === E).publicKey
 await ok(a.tok, 'POST', `/api/organizations/${org.id}/users/${einv.id}/confirm`, { key: await rsaEnc(epub, orgKey) })
 const ownerMid = (await ok(a.tok, 'GET', `/api/organizations/${org.id}/users`)).data.find((m) => m.email === A).id
-for (const type of [-1, 0, 3, 99]) assert.equal((await api(e.tok, 'PUT', `/api/organizations/${org.id}/users/${einv.id}`, { type })).status, 400, `an admin cannot make themselves type ${type}`)
 assert.equal((await api(e.tok, 'PUT', `/api/organizations/${org.id}/users/${ownerMid}/azet/access`, { accessDays: 1 })).status, 400, 'an admin cannot put an end date on the owner')
+for (const type of [-1, 0, 3, 99]) assert.equal((await api(e.tok, 'PUT', `/api/organizations/${org.id}/users/${einv.id}`, { type })).status, 400, `an admin cannot make themselves type ${type}`)
 assert.equal((await ok(e.tok, 'GET', `/api/organizations/${org.id}/users`)).data.find((m) => m.id === einv.id).type, 1, 'still an admin')
 assert.equal((await sync(a)).profile.organizations.length, 1, 'the owner is still in')
 await ok(a.tok, 'DELETE', `/api/organizations/${org.id}/users/${einv.id}`)

@@ -266,9 +266,7 @@ pub(crate) async fn approval_gate(db: &crate::db::Db, user_id: &str, identifier:
             VALUES (?1, ?2, ?3, ?4, ?5, NULL)", user_id, identifier, name, kind, db::now_string())
             .map_err(|_| AppError::Database)?.run().await?;
     }
-    // the row get_or_create made during this sign-in goes, so the device stays unknown until it is approved
-    crate::d1_query!(db, "DELETE FROM devices WHERE user_id = ?1 AND identifier = ?2", user_id, identifier)
-        .map_err(|_| AppError::Database)?.run().await?;
+    // the sign-in made no device row (identity.rs inserts it only after this gate), so the device stays unknown
     Err(AppError::BadRequest(APPROVAL_NEEDED.to_string()))
 }
 

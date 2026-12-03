@@ -710,28 +710,24 @@ pub async fn token(
                 .await?;
 
             let known = Device::find_by_identifier_and_user(&db, &device_request.identifier, &user.id).await?;
-            let held = password_hash.is_some() && known.is_none();
-            // A device seen a moment ago is never inserted again: a parallel sign-in from it that waits for approval
-            // may just have removed the row, and putting it back would let this sign-in past the approval. A new one
-            // is a plain INSERT, so of two parallel first sign-ins the second fails instead of sharing the row.
+            let fresh = known.is_none();
+            let held = password_hash.is_some() && fresh;
+            // A device the account does not know gets its row only after the second step and the approval passed. A
+            // row made earlier (and removed again by the approval gate) let a parallel sign-in from the same device
+            // see it as known and get tokens that worked whenever the row was there (race).
             let mut device = match known {
                 Some(device) => device,
-                None => {
-                    let device = Device::new(
-                        device_request.identifier,
-                        user.id.clone(),
-                        device_request.name,
-                        device_request.r#type,
-                    )?;
-                    device.insert(&db).await?;
-                    device
-                }
+                None => Device::new(
+                    device_request.identifier,
+                    user.id.clone(),
+                    device_request.name,
+                    device_request.r#type,
+                )?,
             };
 
             let twofactors: Vec<TwoFactor> = list_user_twofactors(&db, &user.id).await?;
             let twofactor_ids = vec![TwoFactorType::Authenticator as i32];
-            // The second step runs as one unit: if it fails on a device seen for the first time, the row made above goes
-            // again, so the retry with the code is still a new device and still waits for approval.
+            // The second step runs as one unit.
             let second_step: Result<bool, AppError> = async {
             let mut should_issue_remember = false;
             if is_twofactor_enabled(&twofactors) {
@@ -863,19 +859,14 @@ pub async fn token(
             Ok(should_issue_remember)
             }
             .await;
-            let should_issue_remember = match second_step {
-                Ok(v) => v,
-                Err(e) => {
-                    if held {
-                        d1_query!(&db, "DELETE FROM devices WHERE user_id = ?1 AND identifier = ?2", &user.id, &device.identifier)
-                            .map_err(|_| AppError::Database)?.run().await.map_err(|_| AppError::Database)?;
-                    }
-                    return Err(e);
-                }
-            };
+            let should_issue_remember = second_step?;
 
             if held {
                 crate::handlers::devices::approval_gate(&db, &user.id, &device.identifier, &device.name, device.r#type).await?;
+            }
+            if fresh {
+                // a plain INSERT: of two parallel first sign-ins from one device the second fails here
+                device.insert(&db).await?;
             }
             let user = if let Some(password_hash) = password_hash {
                 maybe_upgrade_password_hash(

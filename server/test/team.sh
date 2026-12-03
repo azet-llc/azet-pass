@@ -51,6 +51,9 @@ export BW_SESSION=$(bw login "$OWNER" "$PW_O" --raw)
 ITEM=$(bw get template item | jq -c --arg n "$S_NAME" --arg u "$S_USER" --arg p "$S_PASS" --arg o "$ORG" --arg v "$VAULT" \
   '.name=$n | .notes=null | .organizationId=$o | .collectionIds=[$v] | .login={username:$u,password:$p,totp:null,uris:[]}')
 ID=$(echo "$ITEM" | bw encode | bw create item | jq -r .id)
+# 3a the CLI's "item-collections" (PUT /api/ciphers/{id}/collections_v2) takes the server's answer
+[ "$(echo "[\"$VAULT\"]" | bw encode | bw edit item-collections "$ID" --organizationid "$ORG" | jq -r '.collectionIds[0]')" = "$VAULT" ] \
+  && echo "3a bw edit item-collections: ok" || { echo "FAIL: bw edit item-collections"; exit 1; }
 # 3b one by one: a personal item is in nobody else's vault until the owner moves it into the shared vault, and the
 # client must be told the move worked (the answer is the whole item)
 P1=$(bw get template item | jq -c --arg n "$S_NAME-private" '.name=$n | .login={username:"p",password:"private-one",totp:null,uris:[]}' | bw encode | bw create item | jq -r .id)

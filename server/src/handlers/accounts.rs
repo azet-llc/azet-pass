@@ -36,7 +36,10 @@ use crate::{
 
 const KDF_TYPE_PBKDF2: i32 = 0;
 const KDF_TYPE_ARGON2ID: i32 = 1;
-const MIN_PBKDF2_ITERATIONS: i32 = 100_000;
+// OWASP 2023 하한(PBKDF2-SHA256 60만) — 12-03 기준 모든 계정이 이미 60만이라 기존 사용자에 영향 없음
+const MIN_PBKDF2_ITERATIONS: i32 = 600_000;
+const MIN_ARGON2_ITERATIONS: i32 = 2;
+const MIN_ARGON2_MEMORY_MB: i32 = 19;
 const DEFAULT_PBKDF2_ITERATIONS: i32 = 600_000;
 
 fn ensure_supported_kdf(
@@ -55,17 +58,19 @@ fn ensure_supported_kdf(
             }
         }
         KDF_TYPE_ARGON2ID => {
-            if iterations < 1 {
-                return Err(AppError::BadRequest(
-                    "Argon2 KDF iterations must be at least 1".to_string(),
-                ));
+            if iterations < MIN_ARGON2_ITERATIONS {
+                return Err(AppError::BadRequest(format!(
+                    "Argon2 KDF iterations must be at least {}",
+                    MIN_ARGON2_ITERATIONS
+                )));
             }
             match memory {
-                Some(m) if (15..=1024).contains(&m) => {}
+                Some(m) if (MIN_ARGON2_MEMORY_MB..=1024).contains(&m) => {}
                 Some(_) => {
-                    return Err(AppError::BadRequest(
-                        "Argon2 memory must be between 15 MB and 1024 MB".to_string(),
-                    ));
+                    return Err(AppError::BadRequest(format!(
+                        "Argon2 memory must be between {} MB and 1024 MB",
+                        MIN_ARGON2_MEMORY_MB
+                    )));
                 }
                 None => {
                     return Err(AppError::BadRequest(
@@ -1430,5 +1435,19 @@ mod email_code_tests {
             &email_code(secret, id, email, window - 2),
             now
         ));
+    }
+}
+
+
+#[cfg(test)]
+mod kdf_floor_tests {
+    use super::*;
+    #[test]
+    fn weak_kdfs_are_refused_and_owasp_floor_passes() {
+        assert!(ensure_supported_kdf(KDF_TYPE_PBKDF2, 100_000, None, None).is_err());
+        assert!(ensure_supported_kdf(KDF_TYPE_PBKDF2, 600_000, None, None).is_ok());
+        assert!(ensure_supported_kdf(KDF_TYPE_ARGON2ID, 1, Some(64), Some(4)).is_err());
+        assert!(ensure_supported_kdf(KDF_TYPE_ARGON2ID, 3, Some(15), Some(4)).is_err());
+        assert!(ensure_supported_kdf(KDF_TYPE_ARGON2ID, 3, Some(64), Some(4)).is_ok());
     }
 }

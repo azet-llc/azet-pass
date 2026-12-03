@@ -655,7 +655,7 @@ pub async fn post_password(
     // Update user record
     d1_query!(
         &db,
-        "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, master_password_hint = ?5, security_stamp = ?6, updated_at = ?7 WHERE id = ?8",
+        "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, master_password_hint = ?5, api_key = NULL, security_stamp = ?6, updated_at = ?7 WHERE id = ?8",
         new_hashed_password,
         new_salt,
         password_iterations,
@@ -933,7 +933,7 @@ pub async fn post_rotatekey(
     // Update user record with new keys and password
     d1_query!(
         &db,
-        "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, private_key = ?5, kdf_type = ?6, kdf_iterations = ?7, kdf_memory = ?8, kdf_parallelism = ?9, security_stamp = ?10, updated_at = ?11 WHERE id = ?12",
+        "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, private_key = ?5, kdf_type = ?6, kdf_iterations = ?7, kdf_memory = ?8, kdf_parallelism = ?9, api_key = NULL, security_stamp = ?10, updated_at = ?11 WHERE id = ?12",
         new_hashed_password,
         new_salt,
         password_iterations,
@@ -1037,7 +1037,7 @@ pub async fn post_kdf(
 
     d1_query!(
         &db,
-        "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, kdf_type = ?5, kdf_iterations = ?6, kdf_memory = ?7, kdf_parallelism = ?8, security_stamp = ?9, updated_at = ?10 WHERE id = ?11",
+        "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, kdf_type = ?5, kdf_iterations = ?6, kdf_memory = ?7, kdf_parallelism = ?8, api_key = NULL, security_stamp = ?9, updated_at = ?10 WHERE id = ?11",
         new_hashed_password,
         new_salt,
         password_iterations,
@@ -1098,7 +1098,7 @@ pub async fn post_sstamp(
 
     d1_query!(
         &db,
-        "UPDATE users SET security_stamp = ?1, updated_at = ?2 WHERE id = ?3",
+        "UPDATE users SET api_key = NULL, security_stamp = ?1, updated_at = ?2 WHERE id = ?3",
         new_security_stamp,
         now,
         user_id
@@ -1326,7 +1326,7 @@ pub async fn change_email(
     .await?;
     let stamp = Uuid::new_v4().to_string();
     let now = db::now_string();
-    d1_query!(&db,"UPDATE users SET email = ?1, master_password_hash = ?2, password_salt = ?3, password_iterations = ?4, key = ?5, master_password_hint = ?6, kdf_type = ?7, kdf_iterations = ?8, kdf_memory = ?9, kdf_parallelism = ?10, security_stamp = ?11, updated_at = ?12 WHERE id = ?13",
+    d1_query!(&db,"UPDATE users SET email = ?1, master_password_hash = ?2, password_salt = ?3, password_iterations = ?4, key = ?5, master_password_hint = ?6, kdf_type = ?7, kdf_iterations = ?8, kdf_memory = ?9, kdf_parallelism = ?10, api_key = NULL, security_stamp = ?11, updated_at = ?12 WHERE id = ?13",
         email,hash,salt,password_iterations,payload.key,None::<String>,kdf,iterations,memory,parallelism,stamp,now,&claims.sub)
         .map_err(|_| AppError::Database)?.run().await.map_err(|_| AppError::Database)?;
     Device::delete_all_by_user(&db, &claims.sub).await?;

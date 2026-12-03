@@ -951,6 +951,8 @@ fn total_limit_bytes(env: &Env) -> Result<Option<u64>, AppError> {
     }
 }
 
+/// Bytes stored on the items this user owns and on every item of the families they are in (shared items have no
+/// user_id; counting only personal items let a self-made family store without limit).
 async fn user_attachment_usage(
     db: &crate::db::Db,
     user_id: &str,
@@ -962,12 +964,12 @@ async fn user_attachment_usage(
                 SELECT a.file_size AS file_size
                 FROM attachments a
                 JOIN ciphers c ON c.id = a.cipher_id
-                WHERE c.user_id = ?1 AND a.id != ?2
+                WHERE (c.user_id = ?1 OR c.organization_id IN (SELECT org_id FROM org_members WHERE user_id = ?1 AND status = 2)) AND a.id != ?2
                 UNION ALL
                 SELECT p.file_size AS file_size
                 FROM attachments_pending p
                 JOIN ciphers c2 ON c2.id = p.cipher_id
-                WHERE c2.user_id = ?1 AND p.id != ?2
+                WHERE (c2.user_id = ?1 OR c2.organization_id IN (SELECT org_id FROM org_members WHERE user_id = ?1 AND status = 2)) AND p.id != ?2
             ) AS files"
                 .to_string(),
             vec![JsValue::from_str(user_id), JsValue::from_str(id)],
@@ -978,12 +980,12 @@ async fn user_attachment_usage(
                 SELECT a.file_size AS file_size
                 FROM attachments a
                 JOIN ciphers c ON c.id = a.cipher_id
-                WHERE c.user_id = ?1
+                WHERE (c.user_id = ?1 OR c.organization_id IN (SELECT org_id FROM org_members WHERE user_id = ?1 AND status = 2))
                 UNION ALL
                 SELECT p.file_size AS file_size
                 FROM attachments_pending p
                 JOIN ciphers c2 ON c2.id = p.cipher_id
-                WHERE c2.user_id = ?1
+                WHERE (c2.user_id = ?1 OR c2.organization_id IN (SELECT org_id FROM org_members WHERE user_id = ?1 AND status = 2))
             ) AS files"
                 .to_string(),
             vec![JsValue::from_str(user_id)],

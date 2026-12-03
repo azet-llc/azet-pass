@@ -84,10 +84,11 @@ impl IntoResponse for AppError {
             }
             other => {
                 let (status, error_message) = match other {
-                    AppError::Worker(e) => (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("Worker error: {}", e),
-                    ),
+                    // the detail (D1/SQL text, JS errors) goes to the log, never to the caller
+                    AppError::Worker(e) => {
+                        log::error!("worker error: {e}");
+                        (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error".to_string())
+                    }
                     AppError::Database => (
                         StatusCode::INTERNAL_SERVER_ERROR,
                         "Database error".to_string(),
@@ -98,10 +99,10 @@ impl IntoResponse for AppError {
                     // of permission, or a wrong password in a dialog, is a BadRequest.
                     AppError::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, msg),
                     AppError::TooManyRequests(msg) => (StatusCode::TOO_MANY_REQUESTS, msg),
-                    AppError::Crypto(msg) => (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("Crypto error: {}", msg),
-                    ),
+                    AppError::Crypto(msg) => {
+                        log::error!("crypto error: {msg}");
+                        (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error".to_string())
+                    }
                     AppError::Internal => (
                         StatusCode::INTERNAL_SERVER_ERROR,
                         "Internal server error".to_string(),

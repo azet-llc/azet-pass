@@ -357,6 +357,7 @@ pub fn api_router(env: Env) -> Router {
         .route("/api/ciphers/{id}/share", put(family::share_cipher).post(family::share_cipher))
         .route("/api/ciphers/{id}/unshare", put(family::unshare_cipher))
         .route("/api/ciphers/{id}/collections", put(family::cipher_collections).post(family::cipher_collections))
+        .route("/api/ciphers/{id}/collections_v2", put(family::cipher_collections_v2).post(family::cipher_collections_v2))
         .route("/api/ciphers/{id}/travel-safe", put(family::travel_safe))
         .with_state(app_state)
 }

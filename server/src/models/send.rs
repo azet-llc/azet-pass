@@ -147,8 +147,9 @@ impl SendDB {
         self.password_hash.is_some()
     }
 
-    /// Validate that this send can be accessed.
-    pub fn validate_access(&self) -> Result<(), AppError> {
+    /// Not disabled, deleted or expired. What a Send access token or download link checks again on use (the access
+    /// count was already taken when the token was handed out).
+    pub fn validate_live(&self) -> Result<(), AppError> {
         if self.disabled != 0 {
             return Err(inaccessible_error());
         }
@@ -164,6 +165,12 @@ impl SendDB {
                 return Err(inaccessible_error());
             }
         }
+        Ok(())
+    }
+
+    /// Validate that this send can be accessed.
+    pub fn validate_access(&self) -> Result<(), AppError> {
+        self.validate_live()?;
 
         if let Some(max) = self.max_access_count {
             if self.access_count >= max {

@@ -15,6 +15,9 @@ use std::time::Duration as StdDuration;
 use worker::{Delay, Env};
 
 use crate::d1_query;
+
+/// Wrong authenticator codes allowed within an hour before the second step closes for that hour.
+const TOTP_MAX_FAILURES: i32 = 10;
 use crate::{
     auth::{
         jwt_time_options,
@@ -706,18 +709,24 @@ pub async fn token(
             } = authenticate_password_grant(env.as_ref(), &db, &headers, &payload, &username)
                 .await?;
 
-            let held = password_hash.is_some()
-                && Device::find_by_identifier_and_user(&db, &device_request.identifier, &user.id)
-                    .await?
-                    .is_none();
-            let mut device = Device::get_or_create(
-                &db,
-                device_request.identifier,
-                user.id.clone(),
-                device_request.name,
-                device_request.r#type,
-            )
-            .await?;
+            let known = Device::find_by_identifier_and_user(&db, &device_request.identifier, &user.id).await?;
+            let held = password_hash.is_some() && known.is_none();
+            // A device seen a moment ago is never inserted again: a parallel sign-in from it that waits for approval
+            // may just have removed the row, and putting it back would let this sign-in past the approval. A new one
+            // is a plain INSERT, so of two parallel first sign-ins the second fails instead of sharing the row.
+            let mut device = match known {
+                Some(device) => device,
+                None => {
+                    let device = Device::new(
+                        device_request.identifier,
+                        user.id.clone(),
+                        device_request.name,
+                        device_request.r#type,
+                    )?;
+                    device.insert(&db).await?;
+                    device
+                }
+            };
 
             let twofactors: Vec<TwoFactor> = list_user_twofactors(&db, &user.id).await?;
             let twofactor_ids = vec![TwoFactorType::Authenticator as i32];
@@ -742,14 +751,43 @@ pub async fn token(
                                 AppError::BadRequest("TOTP not configured".to_string())
                             })?;
 
+                        // Six digits can be guessed online once the password is known: ten wrong codes within an
+                        // hour close the second step for that hour (on top of the per-minute login limit).
+                        let hour_ago = (Utc::now() - Duration::hours(1)).format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+                        let locked: Option<Value> = db
+                            .prepare("SELECT 1 FROM users WHERE id = ?1 AND totp_failures >= ?2 AND totp_failed_at > ?3")
+                            .bind(&[user.id.as_str().into(), TOTP_MAX_FAILURES.into(), hour_ago.as_str().into()])?
+                            .first(None)
+                            .await
+                            .map_err(|_| AppError::Database)?;
+                        if locked.is_some() {
+                            return Err(AppError::TooManyRequests(
+                                "Too many wrong codes. Try again in an hour.".to_string(),
+                            ));
+                        }
                         let allow_drift = allow_totp_drift(&env);
-                        let new_last_used =
-                            validate_totp(twofactor_code, &tf.data, tf.last_used, allow_drift)
-                                .await?;
+                        let new_last_used = match validate_totp(twofactor_code, &tf.data, tf.last_used, allow_drift).await {
+                            Ok(step) => step,
+                            Err(e) => {
+                                d1_query!(
+                                    &db,
+                                    "UPDATE users SET totp_failures = CASE WHEN totp_failed_at > ?2 THEN totp_failures + 1 ELSE 1 END, totp_failed_at = ?3 WHERE id = ?1",
+                                    &user.id,
+                                    &hour_ago,
+                                    db::now_string()
+                                )
+                                .map_err(|_| AppError::Database)?
+                                .run()
+                                .await
+                                .map_err(|_| AppError::Database)?;
+                                return Err(e);
+                            }
+                        };
 
-                        d1_query!(
+                        // one sign-in per code, also when two arrive at once
+                        let used = d1_query!(
                             &db,
-                            "UPDATE twofactor SET last_used = ?1 WHERE uuid = ?2",
+                            "UPDATE twofactor SET last_used = ?1 WHERE uuid = ?2 AND last_used < ?1",
                             new_last_used,
                             &tf.uuid
                         )
@@ -757,6 +795,14 @@ pub async fn token(
                         .run()
                         .await
                         .map_err(|_| AppError::Database)?;
+                        if used.meta().map_err(|_| AppError::Database)?.and_then(|m| m.changes).unwrap_or(0) == 0 {
+                            return Err(AppError::BadRequest("Invalid TOTP code".to_string()));
+                        }
+                        d1_query!(&db, "UPDATE users SET totp_failures = 0 WHERE id = ?1", &user.id)
+                            .map_err(|_| AppError::Database)?
+                            .run()
+                            .await
+                            .map_err(|_| AppError::Database)?;
 
                         should_issue_remember = payload.two_factor_remember == Some(1);
                     }

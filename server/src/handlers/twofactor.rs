@@ -208,6 +208,12 @@ pub async fn activate_authenticator(
     .run()
     .await
     .map_err(|_| AppError::Database)?;
+    // the "remember this device" tokens the login checks live on the device rows: a new authenticator ends them too
+    d1_query!(&db, "UPDATE devices SET twofactor_remember = NULL WHERE user_id = ?1", &user_id)
+        .map_err(|_| AppError::Database)?
+        .run()
+        .await
+        .map_err(|_| AppError::Database)?;
 
     // Create new TOTP entry
     let mut twofactor = TwoFactor::new(user_id.clone(), TwoFactorType::Authenticator, key.clone());

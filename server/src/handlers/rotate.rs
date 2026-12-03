@@ -224,6 +224,18 @@ pub async fn rotate(claims: Claims, State(env): State<Arc<Env>>, Path(org_id): P
     if !caller_keeps_key {
         return Err(bad("The organizer's own key is missing"));
     }
+    // an admin may not leave an owner without the vault key (it would drop them back to "key check needed")
+    if caller["type"].as_i64() != Some(0) {
+        let dropped: Vec<String> = list(&p, "members").iter().filter(|m| m.get("key").is_none_or(Value::is_null)).filter_map(|m| text(m, "id")).collect();
+        let owner: Option<Value> = db
+            .prepare("SELECT 1 FROM org_members WHERE org_id = ?1 AND type = 0 AND status = 2 AND id IN (SELECT value FROM json_each(?2))")
+            .bind(&[org_id.as_str().into(), json!(dropped).to_string().into()])?
+            .first(None)
+            .await?;
+        if owner.is_some() {
+            return Err(bad("Only an owner can change the key without the owner"));
+        }
+    }
     for c in list(&p, "collections") {
         let name = sealed(c, "name")?;
         batch.push(

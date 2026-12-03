@@ -58,6 +58,10 @@ assert.equal(good.status, 200, `password and code sign in: ${JSON.stringify(good
 const again = await signIn({ twoFactorToken: code, twoFactorProvider: '0' })
 assert.ok(again.status >= 400 && !again.body.access_token, 'the same code does not work twice')
 console.log('3 the password and a fresh code sign in; the same code a second time is refused: ok')
+for (let n = 0; n < 10; n++) await signIn({ twoFactorToken: '000000', twoFactorProvider: '0' })
+const shut = await signIn({ twoFactorToken: totp(key, 1), twoFactorProvider: '0' })
+assert.equal(shut.status, 429, `ten wrong codes within the hour close the second step: ${shut.status} ${JSON.stringify(shut.body).slice(0, 200)}`)
+console.log('3b ten wrong codes in an hour close the authenticator step for that hour, even for a right code: ok')
 
 const recover = (await api(good.body.access_token, 'POST', '/api/two-factor/get-recover', { masterPasswordHash: hash })).body.code
 assert.ok(recover && recover.length >= 16, 'a recovery code')

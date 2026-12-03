@@ -280,6 +280,7 @@ async fn handle_send_download(
     let send = SendDB::find_by_id(&db, send_id)
         .await?
         .ok_or_else(|| AppError::NotFound("Not found".into()))?;
+    send.validate_live()?;
 
     let storage_key = format!("sends/{send_id}/{file_id}");
     let fallback_size: Option<i64> = serde_json::from_str::<serde_json::Value>(&send.data)

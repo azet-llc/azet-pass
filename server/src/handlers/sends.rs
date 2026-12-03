@@ -770,9 +770,12 @@ async fn find_send_for_access_token(
     db: &crate::db::Db,
     claims: &SendAccessClaims,
 ) -> Result<SendDB, AppError> {
-    SendDB::find_by_id(db, &claims.sub)
+    let send = SendDB::find_by_id(db, &claims.sub)
         .await?
-        .ok_or_else(|| AppError::NotFound(SEND_INACCESSIBLE_MSG.into()))
+        .ok_or_else(|| AppError::NotFound(SEND_INACCESSIBLE_MSG.into()))?;
+    // a token outlives nothing: a Send disabled, expired or deleted after it was handed out is closed at once
+    send.validate_live()?;
+    Ok(send)
 }
 
 // ── POST /api/sends/access (Bearer Send access token) ──────────────

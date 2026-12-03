@@ -441,8 +441,19 @@ pub async fn update_member(claims: Claims, State(env): State<Arc<Env>>, Path((or
     let caller = organizer(&db, &org_id, &claims.sub).await?;
     let m = target(&db, &org_id, &member_id).await?;
     let t = p.get("type").and_then(|x| x.as_i64()).unwrap_or(i(&m, "type"));
+    // only the roles that exist: any other number (e.g. -1) would rank above an owner in organizer()/recoverable()
+    if ![OWNER, ADMIN, MEMBER, GUEST].contains(&t) {
+        return Err(bad("type"));
+    }
     if (i(&m, "type") == OWNER || t == OWNER) && i(&caller, "type") != OWNER {
         return Err(AppError::BadRequest("Only the family owner can change an owner".into()));
+    }
+    // a guest takes no seat; becoming a member does
+    if i(&m, "type") == GUEST && t != GUEST {
+        let used: Value = db.prepare("SELECT COUNT(*) AS n, (SELECT seats FROM organizations WHERE id = ?1) AS seats FROM org_members WHERE org_id = ?1 AND type != 5").bind(&[org_id.clone().into()])?.first(None).await?.ok_or(AppError::Internal)?;
+        if i(&used, "n") >= i(&used, "seats") {
+            return Err(bad("No free seat. Remove someone first."));
+        }
     }
     if i(&m, "type") == OWNER && t != OWNER {
         let owners: Value = db.prepare("SELECT COUNT(*) AS n FROM org_members WHERE org_id = ?1 AND type = 0 AND status = 2").bind(&[org_id.clone().into()])?.first(None).await?.ok_or(AppError::Internal)?;
@@ -600,8 +611,12 @@ pub async fn log_agent_write(db: &db::Db, user_id: &str, org_id: Option<&str>, k
 #[worker::send]
 pub async fn set_access(claims: Claims, State(env): State<Arc<Env>>, Path((org_id, member_id)): Path<(String, String)>, Json(p): Json<Value>) -> Result<Json<Value>, AppError> {
     let db = db::get_db(&env)?;
-    organizer(&db, &org_id, &claims.sub).await?;
-    target(&db, &org_id, &member_id).await?;
+    let caller = organizer(&db, &org_id, &claims.sub).await?;
+    let m = target(&db, &org_id, &member_id).await?;
+    // an expiry on an owner would end their membership (me()): only an owner sets one
+    if i(&m, "type") == OWNER && i(&caller, "type") != OWNER {
+        return Err(AppError::BadRequest("Not allowed".into()));
+    }
     let end = until(&p)?;
     d1_query!(&db, "UPDATE org_members SET access_until = ?1, updated_at = ?2 WHERE id = ?3 AND org_id = ?4", end, db::now_string(), member_id, org_id)
         .map_err(|_| AppError::Database)?.run().await?;
@@ -931,19 +946,56 @@ pub async fn unshare_cipher(claims: Claims, State(env): State<Arc<Env>>, Path(id
     Ok(Json(json!({"id": id})))
 }
 
-/// PUT|POST /api/ciphers/{id}/collections {collectionIds}
+/// Puts a shared item into exactly `collectionIds`. Every vault added or taken away must be one the caller may write
+/// to; vaults the caller cannot write to are left as they are (clients send them back unchanged). Returns whether the
+/// caller still has the item afterwards.
+async fn assign_collections(env: &Env, db: &db::Db, user: &str, id: &str, p: &Value) -> Result<bool, AppError> {
+    let row: Value = db.prepare("SELECT organization_id FROM ciphers WHERE id = ?1 AND id IN (SELECT cipher_id FROM cipher_access WHERE user_id = ?2 AND can_edit = 1)")
+        .bind(&[id.into(), user.into()])?.first(None).await?.ok_or_else(|| AppError::NotFound("Cipher not found".into()))?;
+    let org_id = s(&row, "organization_id").ok_or_else(|| bad("Not a shared item"))?;
+    let mut ids = collection_ids(p);
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        return Err(bad("Pick a shared vault"));
+    }
+    let current: Vec<String> = db.prepare("SELECT collection_id FROM collection_ciphers WHERE cipher_id = ?1").bind(&[id.into()])?.all().await?.results::<Value>()?
+        .iter().filter_map(|r| s(r, "collection_id")).collect();
+    let changed: Vec<String> = ids.iter().filter(|c| !current.contains(c)).chain(current.iter().filter(|c| !ids.contains(c))).cloned().collect();
+    if !changed.is_empty() {
+        check_collections_writable(db, &org_id, user, &changed).await?;
+    }
+    log_agent_write(db, user, Some(&org_id), "write", id).await?;
+    set_cipher_collections(db, id, &ids).await?;
+    d1_query!(db, "UPDATE ciphers SET updated_at = ?1 WHERE id = ?2", db::now_string(), id).map_err(|_| AppError::Database)?.run().await?;
+    touch_org_users(env, db, &org_id).await?;
+    let still: Option<Value> = db.prepare("SELECT 1 FROM cipher_access WHERE cipher_id = ?1 AND user_id = ?2").bind(&[id.into(), user.into()])?.first(None).await?;
+    Ok(still.is_some())
+}
+
+/// PUT|POST /api/ciphers/{id}/collections {collectionIds} (and the Admin Console's collections-admin)
 #[worker::send]
 pub async fn cipher_collections(claims: Claims, State(env): State<Arc<Env>>, Path(id): Path<String>, Json(p): Json<Value>) -> Result<Json<Value>, AppError> {
     let db = db::get_db(&env)?;
-    let row: Value = db.prepare("SELECT organization_id FROM ciphers WHERE id = ?1 AND id IN (SELECT cipher_id FROM cipher_access WHERE user_id = ?2 AND can_edit = 1)")
-        .bind(&[id.clone().into(), claims.sub.clone().into()])?.first(None).await?.ok_or_else(|| AppError::NotFound("Cipher not found".into()))?;
-    let org_id = s(&row, "organization_id").ok_or_else(|| bad("Not a shared item"))?;
-    let ids: Vec<String> = p.get("collectionIds").and_then(|c| c.as_array()).cloned().unwrap_or_default().iter().filter_map(|x| x.as_str().map(String::from)).collect();
-    check_collections_writable(&db, &org_id, &claims.sub, &ids).await?;
-    set_cipher_collections(&db, &id, &ids).await?;
-    d1_query!(&db, "UPDATE ciphers SET updated_at = ?1 WHERE id = ?2", db::now_string(), id).map_err(|_| AppError::Database)?.run().await?;
-    touch_org_users(&env, &db, &org_id).await?;
+    assign_collections(&env, &db, &claims.sub, &id, &p).await?;
     Ok(Json(json!({})))
+}
+
+/// PUT /api/ciphers/{id}/collections_v2 {collectionIds} — what the web vault and desktop (Bitwarden SDK) send for
+/// "Assign to collections"; the answer is Bitwarden's OptionalCipherDetails.
+#[worker::send]
+pub async fn cipher_collections_v2(claims: Claims, State(env): State<Arc<Env>>, Path(id): Path<String>, Json(p): Json<Value>) -> Result<Json<Value>, AppError> {
+    let db = db::get_db(&env)?;
+    if !assign_collections(&env, &db, &claims.sub, &id, &p).await? {
+        return Ok(Json(json!({"object": "optionalCipherDetails", "unavailable": true, "cipher": null})));
+    }
+    let mut cipher: crate::models::cipher::Cipher = super::ciphers::fetch_cipher_for_user(&db, &id, &claims.sub).await?.into();
+    super::ciphers::set_access_flags(&db, &mut cipher, &claims.sub).await?;
+    let mut ids = collection_ids(&p);
+    ids.sort();
+    ids.dedup();
+    cipher.collection_ids = Some(ids);
+    Ok(Json(json!({"object": "optionalCipherDetails", "unavailable": false, "cipher": cipher})))
 }
 
 /// PUT /api/organizations/{org_id}/users/{user_id}/reset-password-enrollment {resetPasswordKey, masterPasswordHash}
@@ -969,7 +1021,7 @@ async fn recoverable(db: &db::Db, org_id: &str, member_id: &str, caller_id: &str
     if !m["reset_password_key"].is_string() || i(&m, "status") != CONFIRMED {
         return Err(bad("This member has not turned on family recovery"));
     }
-    if i(&m, "type") < i(&caller, "type") || s(&m, "user_id").as_deref() == Some(caller_id) {
+    if i(&m, "type") < i(&caller, "type") || (i(&m, "type") == OWNER && i(&caller, "type") != OWNER) || s(&m, "user_id").as_deref() == Some(caller_id) {
         return Err(AppError::BadRequest("Not allowed".into()));
     }
     Ok(m)
@@ -1000,7 +1052,7 @@ pub async fn recover(claims: Claims, State(env): State<Arc<Env>>, Path((org_id, 
     let iters = crate::handlers::server_password_iterations(&env);
     let stored = crate::crypto::hash_password_for_storage(&hash, &salt, iters).await?;
     let uid = s(&m, "user_id").unwrap_or_default();
-    d1_query!(&db, "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, security_stamp = ?5, updated_at = ?6 WHERE id = ?7",
+    d1_query!(&db, "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, api_key = NULL, security_stamp = ?5, updated_at = ?6 WHERE id = ?7",
         stored, salt, iters as i64, key, Uuid::new_v4().to_string(), db::now_string(), uid)
         .map_err(|_| AppError::Database)?.run().await?;
     d1_query!(&db, "DELETE FROM devices WHERE user_id = ?1", uid).map_err(|_| AppError::Database)?.run().await?;

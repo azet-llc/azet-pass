@@ -349,7 +349,7 @@ pub async fn password(claims: Claims, State(env): State<Arc<Env>>, Path(id): Pat
     let iters = crate::handlers::server_password_iterations(&env);
     let stored = crate::crypto::hash_password_for_storage(&hash, &salt, iters).await?;
     let uid = s(&r, "grantor_id").unwrap_or_default();
-    d1_query!(&db, "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, security_stamp = ?5, updated_at = ?6 WHERE id = ?7",
+    d1_query!(&db, "UPDATE users SET master_password_hash = ?1, password_salt = ?2, password_iterations = ?3, key = ?4, api_key = NULL, security_stamp = ?5, updated_at = ?6 WHERE id = ?7",
         stored, salt, iters as i64, key, Uuid::new_v4().to_string(), db::now_string(), uid)
         .map_err(|_| AppError::Database)?.run().await?;
     d1_query!(&db, "DELETE FROM devices WHERE user_id = ?1", uid).map_err(|_| AppError::Database)?.run().await?;

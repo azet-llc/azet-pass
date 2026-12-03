@@ -46,6 +46,24 @@ pub(crate) async fn fetch_cipher_for_user(
         .ok_or_else(|| AppError::NotFound("Cipher not found".to_string()))
 }
 
+/// SQL (cipher alias `c`, user id bound as ?1): may this user see the item's passwords? Not when every way they reach a
+/// shared item is a vault marked "hide passwords". A display rule the official clients follow: the member still
+/// receives the ciphertext and holds the vault key, as in Bitwarden.
+const VIEW_PASSWORD_SQL: &str = "(c.organization_id IS NULL OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = c.organization_id AND m.user_id = ?1 AND m.status = 2 AND (m.access_all = 1 OR EXISTS (SELECT 1 FROM collection_members cm JOIN collection_ciphers cc ON cc.collection_id = cm.collection_id WHERE cm.member_id = m.id AND cc.cipher_id = c.id AND cm.hide_passwords = 0))))";
+
+/// The `edit` and `viewPassword` flags of one item for this user (the struct defaults say yes to both).
+pub(crate) async fn set_access_flags(db: &crate::db::Db, cipher: &mut Cipher, user_id: &str) -> Result<(), AppError> {
+    let row: Option<Value> = db
+        .prepare(format!("SELECT EXISTS (SELECT 1 FROM cipher_access ca WHERE ca.cipher_id = c.id AND ca.user_id = ?1 AND ca.can_edit = 1) AS e, {VIEW_PASSWORD_SQL} AS v FROM ciphers c WHERE c.id = ?2"))
+        .bind(&[user_id.into(), cipher.id.as_str().into()])?
+        .first(None)
+        .await?;
+    let flag = |k: &str| row.as_ref().and_then(|r| r[k].as_i64()) == Some(1);
+    cipher.edit = flag("e");
+    cipher.view_password = flag("v");
+    Ok(())
+}
+
 /// Validates that an optional folder belongs to the user. An absent or empty folder ID clears
 /// the cipher's folder assignment and therefore requires no ownership check.
 async fn validate_folder_ownership(
@@ -173,6 +191,16 @@ pub async fn update_cipher(
     let now = db::now_string();
 
     let existing_cipher = fetch_cipher_for_user(&db, &id, &claims.sub).await?;
+    // a read-only member is refused here: the UPDATE below would change nothing, but the attachments2 rename/re-key
+    // after it would, and the answer would claim the edit worked
+    let editable: Option<Value> = db
+        .prepare("SELECT 1 FROM cipher_access WHERE cipher_id = ?1 AND user_id = ?2 AND can_edit = 1")
+        .bind(&[id.clone().into(), claims.sub.clone().into()])?
+        .first(None)
+        .await?;
+    if editable.is_none() {
+        return Err(AppError::BadRequest("You do not have permission to edit this item".to_string()));
+    }
 
     validate_folder_ownership(&db, payload.folder_id.as_deref(), &claims.sub).await?;
     super::family::log_agent_write(&db, &claims.sub, existing_cipher.organization_id.as_deref(), "write", &id).await?;
@@ -268,6 +296,7 @@ pub async fn update_cipher(
     }
 
     attachments::hydrate_cipher_attachments(&db, env.as_ref(), &mut cipher).await?;
+    set_access_flags(&db, &mut cipher, &claims.sub).await?;
     db::touch_user_updated_at(&db, &claims.sub, &cipher.updated_at).await?;
 
     notifications::publish_cipher_update(
@@ -329,6 +358,7 @@ pub async fn get_cipher(
     let db = db::get_db(&env)?;
     let cipher = fetch_cipher_for_user(&db, &id, &claims.sub).await?;
     let mut cipher: Cipher = cipher.into();
+    set_access_flags(&db, &mut cipher, &claims.sub).await?;
     super::family::log_agent_read(&db, &claims.sub, Some(&id)).await?;
 
     attachments::hydrate_cipher_attachments(&db, env.as_ref(), &mut cipher).await?;
@@ -366,7 +396,8 @@ pub async fn update_cipher_partial(
 
     d1_query!(
         &db,
-        "UPDATE ciphers SET folder_id = ?1, favorite = ?2, updated_at = ?3 WHERE id = ?4 AND id IN (SELECT cipher_id FROM cipher_access WHERE user_id = ?5)",
+        // folder and favourite are one column on a shared item: a read-only member must not change them for everyone
+        "UPDATE ciphers SET folder_id = ?1, favorite = ?2, updated_at = ?3 WHERE id = ?4 AND id IN (SELECT cipher_id FROM cipher_access WHERE user_id = ?5 AND can_edit = 1)",
         payload.folder_id,
         payload.favorite,
         now,
@@ -382,6 +413,7 @@ pub async fn update_cipher_partial(
 
     let cipher = fetch_cipher_for_user(&db, &id, user_id).await?;
     let mut cipher: Cipher = cipher.into();
+    set_access_flags(&db, &mut cipher, user_id).await?;
 
     attachments::hydrate_cipher_attachments(&db, env.as_ref(), &mut cipher).await?;
 
@@ -936,7 +968,7 @@ pub async fn move_cipher_selected(
     // Uses json_extract for folderId and json_each for ids array
     db.prepare(
         "UPDATE ciphers SET folder_id = NULLIF(json_extract(?1, '$.folderId'), ''), updated_at = ?2 
-         WHERE id IN (SELECT cipher_id FROM cipher_access WHERE user_id = ?3) AND id IN (SELECT value FROM json_each(?1, '$.ids'))",
+         WHERE id IN (SELECT cipher_id FROM cipher_access WHERE user_id = ?3 AND can_edit = 1) AND id IN (SELECT value FROM json_each(?1, '$.ids'))",
     )
     .bind(&[body.into(), now.clone().into(), user_id.clone().into()])?
     .run()
@@ -1071,7 +1103,7 @@ fn cipher_json_expr(attachments_enabled: bool) -> String {
             'favorite', CASE WHEN c.favorite THEN json('true') ELSE json('false') END,
             -- every caller binds the user id as ?1
             'edit', CASE WHEN EXISTS (SELECT 1 FROM cipher_access ca WHERE ca.cipher_id = c.id AND ca.user_id = ?1 AND ca.can_edit = 1) THEN json('true') ELSE json('false') END,
-            'viewPassword', json('true'),
+            'viewPassword', CASE WHEN {view_password} THEN json('true') ELSE json('false') END,
             'travelSafe', CASE WHEN c.travel_safe THEN json('true') ELSE json('false') END,
             'permissions', json_object('delete', json('true'), 'restore', json('true')),
             'organizationUseTotp', json('true'), -- AZET: TOTP codes on the free plan
@@ -1097,6 +1129,7 @@ fn cipher_json_expr(attachments_enabled: bool) -> String {
             'key', json_extract(c.data, '$.key')
         )",
         attachments_expr = attachments_expr,
+        view_password = VIEW_PASSWORD_SQL,
     )
 }
 

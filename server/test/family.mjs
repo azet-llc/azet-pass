@@ -142,10 +142,45 @@ const parents = await ok(a.tok, 'POST', `/api/organizations/${org.id}/collection
 const bank = await ok(a.tok, 'POST', '/api/ciphers/create', { cipher: await cipher(orgKey, 'bank', 'id', 'pin'), collectionIds: [parents.id] })
 let sb3 = await sync(b)
 assert.equal(sb3.ciphers.find((x) => x.id === bank.id).edit, false, 'read-only vault')
-await api(b.tok, 'PUT', `/api/ciphers/${bank.id}`, { ...(await cipher(orgKey, 'hacked', 'id', 'pin')), organizationId: org.id })
+assert.equal((await api(b.tok, 'PUT', `/api/ciphers/${bank.id}`, { ...(await cipher(orgKey, 'hacked', 'id', 'pin')), organizationId: org.id })).status, 400, 'a read-only edit is refused, not answered as done')
 assert.equal(dec.decode(await decS(orgKey, (await sync(a)).ciphers.find((x) => x.id === bank.id).name)), 'bank', 'read-only edit ignored')
 assert.equal((await api(b.tok, 'POST', '/api/ciphers/create', { cipher: await cipher(orgKey, 'x', 'y', 'z'), collectionIds: [parents.id] })).status, 400, 'cannot add to read-only vault')
 console.log('4 read-only vault: ok')
+
+// 4a who may move an item between vaults (PUT /collections and the web vault's /collections_v2), and what a
+// read-only member may not touch. The member writes to `shared`, only reads `parents`, and is not in `secret`.
+const secret = await ok(a.tok, 'POST', `/api/organizations/${org.id}/collections`, { name: await encS(orgKey, '대표 전용'), users: [] })
+const both = await ok(a.tok, 'POST', '/api/ciphers/create', { cipher: await cipher(orgKey, 'both', 'u', 'p'), collectionIds: [shared, parents.id] })
+const hid = await ok(a.tok, 'POST', '/api/ciphers/create', { cipher: await cipher(orgKey, 'hid', 'u', 'p'), collectionIds: [shared, secret.id] })
+const cols = (u, id) => sync(u).then((x) => x.ciphers.find((y) => y.id === id)?.collectionIds.slice().sort())
+const v2 = (tok, id, ids) => api(tok, 'PUT', `/api/ciphers/${id}/collections_v2`, { collectionIds: ids })
+assert.equal((await v2(b.tok, both.id, [shared])).status, 400, 'cannot take an item out of a vault one only reads')
+assert.equal((await v2(b.tok, hid.id, [shared])).status, 400, 'cannot take an item out of a vault one is not in')
+assert.deepEqual(await cols(a, hid.id), [shared, secret.id].sort(), 'and it stayed there')
+assert.equal((await v2(b.tok, item.id, [shared, parents.id])).status, 400, 'cannot put an item into a vault one only reads')
+assert.equal((await v2(b.tok, bank.id, [shared])).status, 404, 'cannot reassign an item one only reads')
+assert.equal((await v2(cc.tok, item.id, [shared])).status, 404, 'an outsider cannot touch it')
+const same = await v2(b.tok, both.id, [parents.id, shared])
+assert.equal(same.status, 200, `the same vaults sent back are fine: ${JSON.stringify(same.body)}`)
+assert.equal(same.body.object, 'optionalCipherDetails'); assert.equal(same.body.unavailable, false); assert.equal(same.body.cipher.id, both.id)
+const mv = await ok(a.tok, 'PUT', `/api/ciphers/${both.id}/collections_v2`, { collectionIds: [secret.id] })
+assert.equal(mv.unavailable, false, 'the organizer still has it')
+assert.ok(!(await sync(b)).ciphers.some((x) => x.id === both.id), 'moved into a vault the member is not in: gone from the member')
+assert.equal((await api(a.tok, 'PUT', `/api/ciphers/${both.id}/collections`, { collectionIds: [] })).status, 400, 'an item stays in at least one vault')
+// read-only: favourite and folder are one value on a shared item, so a reader does not change them for everyone
+await api(b.tok, 'PUT', `/api/ciphers/${bank.id}/partial`, { favorite: true, folderId: null })
+assert.equal((await sync(a)).ciphers.find((x) => x.id === bank.id).favorite, false, 'a reader cannot mark it for everyone')
+// hidden passwords: the member's app is told not to show them (the server says so on every way it hands the item out)
+const veil = await ok(a.tok, 'POST', `/api/organizations/${org.id}/collections`, { name: await encS(orgKey, '숨김'), users: [{ id: mid, readOnly: true, hidePasswords: true }] })
+const veiled = await ok(a.tok, 'POST', '/api/ciphers/create', { cipher: await cipher(orgKey, 'veiled', 'u', 'p'), collectionIds: [veil.id] })
+assert.equal((await sync(b)).ciphers.find((x) => x.id === veiled.id).viewPassword, false, 'sync: password hidden for the member')
+assert.equal((await ok(b.tok, 'GET', `/api/ciphers/${veiled.id}`)).viewPassword, false, 'single item: hidden too')
+assert.equal((await ok(b.tok, 'GET', `/api/ciphers/${veiled.id}`)).edit, false, 'and not editable')
+assert.equal((await sync(a)).ciphers.find((x) => x.id === veiled.id).viewPassword, true, 'the organizer sees it')
+assert.equal((await sync(b)).ciphers.find((x) => x.id === item.id).viewPassword, true, 'an ordinary vault shows it')
+for (const x of [both, hid, veiled]) await ok(a.tok, 'DELETE', `/api/ciphers/${x.id}`)
+for (const x of [secret, veil]) await ok(a.tok, 'DELETE', `/api/organizations/${org.id}/collections/${x.id}`)
+console.log('4a vault moves need write on every vault added or taken away; readers change nothing; hidden passwords: ok')
 
 // 4b files on family items: a member with edit attaches, the organizer opens it, read-only and outsiders cannot
 const blob = enc.encode(`2.ciphertext-of-a-passport-scan-${RUN}`)
@@ -155,6 +190,14 @@ assert.ok(put.status < 300, `upload → ${put.status} ${await put.text()}`)
 const meta = await ok(a.tok, 'GET', `/api/ciphers/${item.id}/attachment/${slot.attachmentId}`)
 assert.deepEqual(new Uint8Array(await (await fetch(meta.url)).arrayBuffer()), blob, 'organizer downloads the same ciphertext')
 assert.equal((await api(b.tok, 'POST', `/api/ciphers/${bank.id}/attachment/v2`, { key: 'k', fileName: 'f', fileSize: 1 })).status, 404, 'no files on a read-only vault')
+const bslot = await ok(a.tok, 'POST', `/api/ciphers/${bank.id}/attachment/v2`, { key: await encS(orgKey, 'bk'), fileName: await encS(orgKey, 'bank.pdf'), fileSize: blob.length })
+assert.ok((await fetch(bslot.url, { method: 'PUT', headers: { 'content-length': String(blob.length) }, body: blob })).status < 300)
+const bankFile = async () => (await sync(a)).ciphers.find((x) => x.id === bank.id).attachments[0]
+const before = await bankFile()
+assert.equal((await api(b.tok, 'PUT', `/api/ciphers/${bank.id}`, { ...(await cipher(orgKey, 'bank', 'id', 'pin')), organizationId: org.id,
+  attachments2: { [bslot.attachmentId]: { fileName: await encS(orgKey, 'x'), key: await encS(orgKey, 'x') } } })).status, 400, 'a reader cannot re-key a file')
+assert.deepEqual([(await bankFile()).fileName, (await bankFile()).key], [before.fileName, before.key], 'the file name and key are unchanged')
+await ok(a.tok, 'DELETE', `/api/ciphers/${bank.id}/attachment/${bslot.attachmentId}`)
 assert.equal((await api(cc.tok, 'GET', `/api/ciphers/${item.id}/attachment/${slot.attachmentId}`)).status, 404, 'outsider cannot open the file')
 console.log('4b family files: ok')
 // 4c the many-at-once share (the web vault's "Assign to collections") and taking one back
@@ -214,6 +257,23 @@ const b2 = await login(B, temp)
 assert.deepEqual(b2.userKey, b.userKey, 'same vault after recovery')
 assert.equal((await api(b2.tok, 'GET', `/api/organizations/${org.id}/users/${(await ok(a.tok, 'GET', `/api/organizations/${org.id}/users`)).data.find((m) => m.email === A).id}/reset-password-details`)).status, 400, 'member cannot recover the owner')
 console.log('8 organizer recovery: ok')
+
+// 8b an admin's limits: no made-up role (a negative one ranked above the owner and opened the owner's account
+// recovery), no owner role, no end date on the owner's access
+const E = `fam-admin-${RUN}@example.com`
+register(E, pw(E))
+const e = await login(E, pw(E))
+const einv = (await ok(a.tok, 'POST', `/api/organizations/${org.id}/users/invite`, { emails: [E], type: 1 })).data[0]
+await ok(e.tok, 'POST', `/api/organizations/${org.id}/users/${einv.id}/accept`, { token: einv.token })
+const epub = (await ok(a.tok, 'GET', `/api/organizations/${org.id}/users`)).data.find((m) => m.email === E).publicKey
+await ok(a.tok, 'POST', `/api/organizations/${org.id}/users/${einv.id}/confirm`, { key: await rsaEnc(epub, orgKey) })
+const ownerMid = (await ok(a.tok, 'GET', `/api/organizations/${org.id}/users`)).data.find((m) => m.email === A).id
+for (const type of [-1, 0, 3, 99]) assert.equal((await api(e.tok, 'PUT', `/api/organizations/${org.id}/users/${einv.id}`, { type })).status, 400, `an admin cannot make themselves type ${type}`)
+assert.equal((await api(e.tok, 'PUT', `/api/organizations/${org.id}/users/${ownerMid}/azet/access`, { accessDays: 1 })).status, 400, 'an admin cannot put an end date on the owner')
+assert.equal((await ok(e.tok, 'GET', `/api/organizations/${org.id}/users`)).data.find((m) => m.id === einv.id).type, 1, 'still an admin')
+assert.equal((await sync(a)).profile.organizations.length, 1, 'the owner is still in')
+await ok(a.tok, 'DELETE', `/api/organizations/${org.id}/users/${einv.id}`)
+console.log('8b an admin cannot raise their own role or time the owner out: ok')
 
 // 9 travel mode
 await ok(a.tok, 'PUT', `/api/organizations/${org.id}/collections/${shared}`, { travelSafe: true })

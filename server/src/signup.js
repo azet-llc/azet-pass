@@ -80,7 +80,8 @@ export async function signupGate(request, env, url, ctx) {
       // redirect-connector form, as Bitwarden mails it: Android App Links cannot match a "#/" route, the web page forwards to it
       const link = `https://${url.host}/redirect-connector.html#finish-signup?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}&fromEmail=true`;
       // sent after the answer, as AZET Shield does: the mail API takes seconds and the page waits on this call
-      ctx.waitUntil(sendMail(env, email, link).catch((e) => console.error("pass-signup-mail", String(e))));
+      const korean = /^\s*ko\b/i.test(request.headers.get("accept-language") || "");
+      ctx.waitUntil(sendMail(env, email, link, korean).catch((e) => console.error("pass-signup-mail", String(e))));
     }
     return json(204, null);
   }
@@ -102,17 +103,18 @@ export async function signupGate(request, env, url, ctx) {
   return isClick ? json(200, null) : null;
 }
 
-async function sendMail(env, to, link) {
-  const lines = [
-    "Confirm your email address to finish creating your AZET Pass account.",
-    "The link works for 24 hours.",
-  ];
-  const foot = "If you did not ask to create an AZET Pass account, ignore this message. No account is made without this link.";
-  const text = [...lines, "", `Finish creating your account: ${link}`, "", foot, "", "AZET Pass, AZET LLC"].join("\n");
-  const html = `<div style="font:15px/1.6 -apple-system,Segoe UI,sans-serif;color:#0d0d0d;max-width:560px">${lines
+async function sendMail(env, to, link, korean) {
+  const [subject, lines, button, foot] = korean
+    ? ["AZET Pass 가입을 마쳐 주세요", ["아래 버튼을 누르면 AZET Pass 가입이 이어져요.", "24시간 동안 쓸 수 있어요."], "가입 이어 하기",
+        "직접 가입한 것이 아니라면 이 메일은 무시해 주세요. 버튼을 누르지 않으면 계정이 만들어지지 않아요."]
+    : ["Confirm your email for AZET Pass",
+        ["Confirm your email address to finish creating your AZET Pass account.", "The link works for 24 hours."], "Finish creating your account",
+        "If you did not ask to create an AZET Pass account, ignore this message. No account is made without this link."];
+  const text = [...lines, "", `${button}: ${link}`, "", foot, "", "AZET Pass, AZET LLC"].join("\n");
+  const html = `<div lang="${korean ? "ko" : "en"}" style="font:15px/1.6 -apple-system,Segoe UI,sans-serif;color:#0d0d0d;max-width:560px">${lines
     .map((l) => `<p style="margin:0 0 10px">${l}</p>`)
-    .join("")}<p style="margin:18px 0"><a href="${link.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" style="background:#175ddc;color:#fff;text-decoration:none;padding:10px 18px;border-radius:999px;font-weight:600">Finish creating your account</a></p><div style="color:#5d5d5d;font-size:13px;border-top:1px solid #e5e5e5;margin-top:20px;padding-top:12px">${foot}<br>AZET Pass, AZET LLC</div></div>`;
-  await sendPlainMail(env, { to, subject: "Confirm your email for AZET Pass", text, html });
+    .join("")}<p style="margin:18px 0"><a href="${link.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" style="background:#175ddc;color:#fff;text-decoration:none;padding:10px 18px;border-radius:999px;font-weight:600">${button}</a></p><div style="color:#5d5d5d;font-size:13px;border-top:1px solid #e5e5e5;margin-top:20px;padding-top:12px">${foot}<br>AZET Pass, AZET LLC</div></div>`;
+  await sendPlainMail(env, { to, subject, text, html });
 }
 
 export async function sendPlainMail(env, {to, subject, text, html}) {

@@ -35,6 +35,40 @@ export async function checkSignupToken(secret, email, token, now = Date.now()) {
   }
 }
 
+// The ticket login.azet.io gives a signed-in AZET account (aud azet-pass-signup): proof of its verified address, so it
+// stands in for the mailed link at sign-up. It opens nothing else: no Pass session is ever given for it.
+const ACCOUNT_ISSUER = "https://login.azet.io";
+let jwksCache = { at: 0, keys: [] };
+async function accountKeys(fresh) {
+  if (fresh || Date.now() - jwksCache.at > 10 * 60_000) {
+    const response = await fetch(ACCOUNT_ISSUER + "/.well-known/jwks.json", { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error("account keys HTTP " + response.status);
+    jwksCache = { at: Date.now(), keys: (await response.json()).keys || [] };
+  }
+  return jwksCache.keys;
+}
+
+// The verified address in a valid ticket, else null.
+export async function ticketEmail(ticket, keysOf = accountKeys, now = Date.now()) {
+  try {
+    const [head, body, sig, more] = String(ticket).split(".");
+    if (!sig || more !== undefined) return null;
+    const part = (x) => JSON.parse(new TextDecoder().decode(unb64u(x)));
+    const { alg, kid } = part(head);
+    if (alg !== "ES256") return null;
+    const find = (keys) => keys.find((k) => k.kid === kid && k.kty === "EC" && k.crv === "P-256");
+    const jwk = find(await keysOf(false)) || find(await keysOf(true));
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey("jwk", { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    if (!(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, unb64u(sig), enc.encode(`${head}.${body}`)))) return null;
+    const c = part(body);
+    return c.iss === ACCOUNT_ISSUER && c.aud === "azet-pass-signup" && c.exp * 1000 > now && EMAIL_RE.test(norm(c.email)) ? norm(c.email) : null;
+  } catch (e) {
+    console.error("pass-ticket", String(e));
+    return null;
+  }
+}
+
 const json = (status, body) =>
   new Response(body === null ? null : JSON.stringify(body), { status, headers: body === null ? {} : { "content-type": "application/json" } });
 // Bitwarden ErrorResponse reads `message`; the client routes "Expired link" to its signup-link-expired page.
@@ -56,7 +90,9 @@ export async function signupGate(request, env, url, ctx) {
   const isSend = p === "/identity/accounts/register/send-verification-email";
   const isClick = p === "/identity/accounts/register/verification-email-clicked";
   const isRegister = p === "/identity/accounts/register" || p === "/identity/accounts/register/finish";
-  if (!isSend && !isClick && !isRegister) return null;
+  // "Does this AZET account have a Pass vault yet?" — answered only to the address's own ticket.
+  const isAccount = p === "/identity/accounts/azet-account";
+  if (!isSend && !isClick && !isRegister && !isAccount) return null;
 
   let body;
   try {
@@ -66,6 +102,12 @@ export async function signupGate(request, env, url, ctx) {
   }
   const email = norm(body?.email);
   const secret = env.JWT_SECRET;
+
+  if (isAccount) {
+    const own = await ticketEmail(body?.azetTicket);
+    if (!own) return error("Sign in to AZET again.");
+    return json(200, { email: own, exists: !!(await env.vault1.prepare("SELECT 1 FROM users WHERE email = ?1").bind(own).first()) });
+  }
 
   if (isSend) {
     if (!EMAIL_RE.test(email) || email.length > 254) return error("The Email field is not a valid e-mail address.");
@@ -96,6 +138,9 @@ export async function signupGate(request, env, url, ctx) {
       .bind(String(body.organizationUserId), String(body.orgInviteToken), email)
       .first();
     return open ? null : error("This invite link has expired. Ask for a new one.");
+  }
+  if (isRegister && body?.azetTicket) {
+    return (await ticketEmail(body.azetTicket)) === email ? null : error("Sign in to AZET again.");
   }
   const state = await checkSignupToken(secret, email, body?.emailVerificationToken ?? body?.token);
   if (state === "expired") return error(EXPIRED);
